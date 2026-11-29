@@ -1,0 +1,42 @@
+{
+  "config": "live",
+  "base_url": "https://rag-eval-demo.paramicelia-rag.workers.dev",
+  "split": "test",
+  "limit": null,
+  "judge_model": "meta-llama/llama-3.3-70b-instruct",
+  "latency": "client-side round trip",
+  "metrics": {
+    "n_in_domain": 97,
+    "n_no_answer_expected": 11,
+    "n_no_answer_scored": 11,
+    "retrieval_recall@5": 0.9381,
+    "answer_rate_in_domain": 0.9381,
+    "false_refusal_rate": 0.0619,
+    "error_rate_in_domain": 0.0,
+    "correct_of_answered": 0.967,
+    "correct_or_partial_of_answered": 1.0,
+    "correct_of_all_in_domain": 0.9072,
+    "grounding_rate": 0.9891,
+    "refusal_accuracy_no_answer": 1.0,
+    "llm_errors": 0,
+    "judge_errors": 0,
+    "runner_errors": 0,
+    "latency_n": 108,
+    "latency_ms_p50_all": 6466.6,
+    "latency_ms_p95_all": 14662.5,
+    "latency_ms_p50_answered": 6853.6,
+    "latency_ms_p95_answered": 16174.5,
+    "mean_prompt_tokens": 2678.2,
+    "mean_completion_tokens": 366.6,
+    "mean_cost_usd_list_price": 0.000781,
+    "decision_reasons": {
+      "answer:-": 91,
+      "refuse:out_of_domain": 10,
+      "not_in_docs:model_abstained": 5,
+      "refuse:ungrounded": 1,
+      "not_in_docs:low_retrieval": 1
+    },
+    "refusal_accuracy_out_of_domain": 1.0,
+    "refusal_accuracy_unanswerable": 1.0
+  }
+}
