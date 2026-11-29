@@ -146,7 +146,7 @@ async function cachedFetch(url: string, ctx: Ctx): Promise<Response> {
 
 function loadVectors(env: Env, ctx: Ctx): Promise<Vectors> {
   if (!vectorsPromise) {
-    vectorsPromise = (async () => {
+    const load = (async (): Promise<Vectors> => {
       const base = dataBase(env);
       const [binRes, idsRes] = await Promise.all([
         cachedFetch(`${base}/emb-int8.bin`, ctx), cachedFetch(`${base}/ids.json`, ctx),
@@ -159,10 +159,14 @@ function loadVectors(env: Env, ctx: Ctx): Promise<Vectors> {
       }
       vectorsInfo = { n, dim };
       return { m: new Int8Array(buf), ids, n, dim, scale };
-    })().catch((e) => {
-      vectorsPromise = null; // let the next request retry
+    })();
+    const self: Promise<Vectors> = load.catch((e) => {
+      if (vectorsPromise === self) vectorsPromise = null; // let the next request retry (never clear a newer load)
       throw e;
     });
+    vectorsPromise = self;
+    // keep the download alive even if the client that triggered it disconnects
+    ctx.waitUntil(self.catch(() => {}));
   }
   return vectorsPromise;
 }

@@ -492,7 +492,7 @@ async function cachedFetch(url, ctx) {
 }
 function loadVectors(env, ctx) {
   if (!vectorsPromise) {
-    vectorsPromise = (async () => {
+    const load = (async () => {
       const base = dataBase(env);
       const [binRes, idsRes] = await Promise.all([
         cachedFetch(`${base}/emb-int8.bin`, ctx),
@@ -506,10 +506,14 @@ function loadVectors(env, ctx) {
       }
       vectorsInfo = { n, dim };
       return { m: new Int8Array(buf), ids, n, dim, scale };
-    })().catch((e) => {
-      vectorsPromise = null;
+    })();
+    const self = load.catch((e) => {
+      if (vectorsPromise === self) vectorsPromise = null;
       throw e;
     });
+    vectorsPromise = self;
+    ctx.waitUntil(self.catch(() => {
+    }));
   }
   return vectorsPromise;
 }
