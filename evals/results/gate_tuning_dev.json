@@ -1,0 +1,71 @@
+{
+  "split": "dev",
+  "keep": 1.0,
+  "top_k": 5,
+  "modes": {
+    "dense": {
+      "setting": "GATE_MIN_DENSE",
+      "n_in_domain": 198,
+      "n_out_of_domain": 12,
+      "n_unanswerable": 11,
+      "in_domain_score_min": 0.7406,
+      "in_domain_score_p05": 0.7707,
+      "tuned_threshold": 0.74,
+      "in_domain_stopped_at_tuned": 0.0,
+      "out_of_domain_stopped_at_tuned": 1.0,
+      "unanswerable_stopped_at_tuned": 0.8182,
+      "configured_threshold": 0.74,
+      "in_domain_stopped_at_configured": 0.0,
+      "out_of_domain_stopped_at_configured": 1.0,
+      "unanswerable_stopped_at_configured": 0.8182
+    },
+    "bm25": {
+      "setting": "GATE_MIN_BM25",
+      "n_in_domain": 198,
+      "n_out_of_domain": 12,
+      "n_unanswerable": 11,
+      "in_domain_score_min": 5.4167,
+      "in_domain_score_p05": 8.699,
+      "tuned_threshold": 5.4,
+      "in_domain_stopped_at_tuned": 0.0,
+      "out_of_domain_stopped_at_tuned": 1.0,
+      "unanswerable_stopped_at_tuned": 0.0909,
+      "configured_threshold": 5.4,
+      "in_domain_stopped_at_configured": 0.0,
+      "out_of_domain_stopped_at_configured": 1.0,
+      "unanswerable_stopped_at_configured": 0.0909
+    },
+    "hybrid": {
+      "setting": "GATE_MIN_DENSE",
+      "n_in_domain": 198,
+      "n_out_of_domain": 12,
+      "n_unanswerable": 11,
+      "in_domain_score_min": 0.7406,
+      "in_domain_score_p05": 0.7707,
+      "tuned_threshold": 0.74,
+      "in_domain_stopped_at_tuned": 0.0,
+      "out_of_domain_stopped_at_tuned": 1.0,
+      "unanswerable_stopped_at_tuned": 0.8182,
+      "configured_threshold": 0.74,
+      "in_domain_stopped_at_configured": 0.0,
+      "out_of_domain_stopped_at_configured": 1.0,
+      "unanswerable_stopped_at_configured": 0.8182
+    },
+    "hybrid_rerank": {
+      "setting": "GATE_MIN_RERANK",
+      "n_in_domain": 198,
+      "n_out_of_domain": 12,
+      "n_unanswerable": 11,
+      "in_domain_score_min": 0.5252,
+      "in_domain_score_p05": 0.9895,
+      "tuned_threshold": 0.52,
+      "in_domain_stopped_at_tuned": 0.0,
+      "out_of_domain_stopped_at_tuned": 1.0,
+      "unanswerable_stopped_at_tuned": 0.2727,
+      "configured_threshold": 0.52,
+      "in_domain_stopped_at_configured": 0.0,
+      "out_of_domain_stopped_at_configured": 1.0,
+      "unanswerable_stopped_at_configured": 0.2727
+    }
+  }
+}

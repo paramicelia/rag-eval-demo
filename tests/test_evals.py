@@ -68,7 +68,7 @@ def test_retrieval_metrics_on_tiny_index(tiny_retriever):
 def row(**kw):
     base = {
         "type": "in_domain", "decision": "answer", "reason": None, "correctness": "correct", "gold_rank": 1,
-        "grounding_verdict": "grounded", "any_cached": False, "total_ms": 1000.0,
+        "grounding_verdict": "grounded", "any_cached": False, "total_ms": 1000.0, "latency_ms": 1000.0,
         "prompt_tokens": 100, "completion_tokens": 10, "cost_usd": 0.001,
     }
     base.update(kw)
@@ -78,7 +78,7 @@ def row(**kw):
 def test_aggregate_metrics():
     rows = [
         row(),
-        row(correctness="incorrect", total_ms=3000.0),
+        row(correctness="incorrect", latency_ms=3000.0),
         row(decision="refuse", reason="ungrounded", correctness=None, grounding_verdict="ungrounded", gold_rank=None),
         row(decision="not_in_docs", reason="low_retrieval", correctness=None, grounding_verdict=None, gold_rank=7),
         row(type="out_of_domain", decision="refuse", reason="out_of_domain", correctness=None, grounding_verdict=None),
@@ -92,9 +92,63 @@ def test_aggregate_metrics():
     assert m["grounding_rate"] == round(2 / 3, 4)
     assert m["refusal_accuracy_no_answer"] == 0.5
     assert m["refusal_accuracy_out_of_domain"] == 1.0 and m["refusal_accuracy_unanswerable"] == 0.0
-    assert m["latency_n_uncached"] == 5 and m["latency_ms_p95_all"] == 3000.0
+    assert m["latency_n"] == 6 and m["latency_ms_p95_all"] == 3000.0
     assert m["decision_reasons"]["refuse:ungrounded"] == 1
 
 
 def test_judge_model_is_never_the_generator():
     assert all(cfg["generator_model"] != JUDGE_MODEL for cfg in CONFIGS.values())
+
+
+def test_live_eval_maps_ask_response_and_retries_rate_limit():
+    import json
+
+    import httpx
+
+    from evals.live_eval import run_live
+
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(429, headers={"Retry-After": "2"})
+        body = json.loads(request.content)
+        if "banana" in body["question"]:
+            return httpx.Response(200, json={"decision": "refuse", "reason": "out_of_domain", "answer": None,
+                                             "citations": [], "retrieval": None, "timings_ms": {"total": 5.0}})
+        return httpx.Response(200, json={
+            "decision": "answer", "reason": None, "answer": "A Pod is the smallest unit [1].",
+            "citations": [{"n": 1, "chunk_id": "concepts/pods#001"}],
+            "retrieval": {"hits": [{"chunk_id": "concepts/other#000"}, {"chunk_id": "concepts/pods#001"}]},
+            "grounding": {"verdict": "grounded"}, "confidence": 0.9, "timings_ms": {"total": 1234.5},
+            "usage": {"prompt_tokens": 900, "completion_tokens": 50}, "cost_estimate": {"usd": 0.0002},
+        })
+
+    questions = [
+        {"id": "q-1", "type": "in_domain", "question": "What is a Pod?", "reference_answer": "The smallest unit.",
+         "gold_chunk_ids": ["concepts/pods#001"]},
+        {"id": "q-2", "type": "out_of_domain", "question": "How do I bake banana bread?", "reference_answer": None,
+         "gold_chunk_ids": []},
+    ]
+    slept: list[float] = []
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        rows = run_live(questions, client, "https://demo.test/", judge=None, delay_s=0.5, sleep=slept.append)
+    assert calls["n"] == 3 and slept == [2.0, 0.5]
+    assert rows[0]["decision"] == "answer" and rows[0]["gold_rank"] == 2
+    assert rows[0]["citations"] == ["concepts/pods#001"]
+    assert rows[0]["prompt_tokens"] == 900 and rows[0]["cost_usd"] == 0.0002 and "error" not in rows[0]
+    assert rows[1]["decision"] == "refuse" and rows[1]["reason"] == "out_of_domain"
+    m = aggregate(rows)
+    assert m["answer_rate_in_domain"] == 1.0 and m["refusal_accuracy_no_answer"] == 1.0 and m["runner_errors"] == 0
+
+
+def test_live_eval_reports_runner_error_when_endpoint_is_down():
+    import httpx
+
+    from evals.live_eval import ask_one
+
+    q = {"id": "q-1", "type": "in_domain", "question": "What is a Pod?", "gold_chunk_ids": ["x#000"]}
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))) as client:
+        row = ask_one(client, "https://demo.test", q, max_retries=2, sleep=lambda s: None)
+    assert row["reason"] == "runner_error" and row["error"] == "HTTP 500" and row["decision"] == "refuse"

@@ -35,14 +35,19 @@ EXCLUDED_SUBTREES = (
 RETRIEVAL_MODES = ("dense", "bm25", "hybrid", "hybrid_rerank")
 
 # List prices used ONLY for the "estimated at list price" cost figure, USD per 1M tokens
-# (input, output). The demo itself runs on a flat subscription, so real marginal cost is 0.
-# TODO(run 3): re-verify against a named provider price page and cite it in the README.
+# (input, output). Source: Cloudflare Workers AI published per-token prices, checked 2026-11-29 at
+# https://developers.cloudflare.com/workers-ai/platform/pricing/ (@cf/openai/gpt-oss-20b,
+# @cf/openai/gpt-oss-120b, @cf/meta/llama-3.3-70b-instruct-fp8-fast). The eval and the demo
+# themselves run on a flat subscription, so the real marginal cost per call is 0.
+PRICE_SOURCE = "Cloudflare Workers AI list price (checked 2026-11-29)"
 LIST_PRICE_PER_1M = {
-    "openai/gpt-oss-20b": (0.075, 0.30),
-    "openai/gpt-oss-120b": (0.15, 0.60),
-    "meta-llama/llama-3.3-70b-instruct": (0.59, 0.79),
-    "qwen/qwen3-32b": (0.29, 0.59),
+    "openai/gpt-oss-20b": (0.20, 0.30),
+    "openai/gpt-oss-120b": (0.35, 0.75),
+    "meta-llama/llama-3.3-70b-instruct": (0.293, 2.253),
 }
+# Embedding / reranking list prices per 1M input tokens (not included in the per-query cost figure).
+AUX_PRICE_PER_1M = {"BAAI/bge-small-en-v1.5": 0.020, "BAAI/bge-reranker-base": 0.003}
+# fallback for models without a listed price
 DEFAULT_PRICE_PER_1M = (0.50, 1.00)
 
 
@@ -73,10 +78,14 @@ class Settings:
 
     # Retrieval gate thresholds per mode. RRF scores are rank-derived and cannot be
     # thresholded, so the gate uses the reranker probability (hybrid_rerank), the best
-    # dense cosine (dense / hybrid) or the raw BM25 score (bm25). Tune on the dev split.
-    gate_min_rerank: float = float(_env("GATE_MIN_RERANK", "0.05"))
-    gate_min_dense: float = float(_env("GATE_MIN_DENSE", "0.55"))
-    gate_min_bm25: float = float(_env("GATE_MIN_BM25", "4.0"))
+    # dense cosine (dense / hybrid) or the raw BM25 score (bm25).
+    # Values below are the output of `python -m evals.tune_gates` on the DEV split (largest threshold
+    # that stops no in-domain dev question; see evals/results/gate_tuning_dev.json). The dev questions
+    # are synthetic and share wording with their source passage, so real user questions score lower:
+    # loosen these (env vars) if a deployment refuses too much.
+    gate_min_rerank: float = float(_env("GATE_MIN_RERANK", "0.52"))
+    gate_min_dense: float = float(_env("GATE_MIN_DENSE", "0.74"))
+    gate_min_bm25: float = float(_env("GATE_MIN_BM25", "5.4"))
 
     # LLM (OpenAI-compatible endpoint)
     llm_base_url: str = _env("LLM_BASE_URL", "https://nano-gpt.com/api/subscription/v1")

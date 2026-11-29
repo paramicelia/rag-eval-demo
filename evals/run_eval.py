@@ -4,7 +4,9 @@
 
 Per-question outputs go to evals/results/<config>__<split>.jsonl, the aggregate to
 evals/results/<config>__<split>.json. The correctness judge is always a different model than the
-generator. All LLM calls are cached on disk; latency is only aggregated over uncached questions.
+generator. All LLM calls are cached on disk together with their original round-trip time, so the
+latency figures survive cached re-runs: latency = local retrieval time + sum of the provider round
+trips of the LLM calls of that question (successful attempt only, retries/backoff excluded).
 """
 
 from __future__ import annotations
@@ -81,8 +83,8 @@ def aggregate(rows: list[dict]) -> dict:
     correct = [r for r in answered if r["correctness"] == "correct"]
     partial = [r for r in answered if r["correctness"] == "partially_correct"]
     grounded_checked = [r for r in ind if r["grounding_verdict"]]
-    uncached = [r for r in rows if not r["any_cached"] and r["reason"] != "llm_error"]
-    uncached_answered = [r for r in uncached if r["decision"] == "answer"]
+    timed = [r for r in rows if r["reason"] not in ("llm_error", "runner_error")]
+    timed_answered = [r for r in timed if r["decision"] == "answer"]
     out = {
         "n_in_domain": len(ind),
         "n_no_answer_expected": len(neg),
@@ -98,11 +100,12 @@ def aggregate(rows: list[dict]) -> dict:
         "refusal_accuracy_no_answer": _pct(sum(r["decision"] != "answer" for r in neg), len(neg)),
         "llm_errors": sum(r["reason"] == "llm_error" for r in rows),
         "judge_errors": sum(r["correctness"] == "judge_error" for r in rows),
-        "latency_n_uncached": len(uncached),
-        "latency_ms_p50_all": _quantile([r["total_ms"] for r in uncached], 0.5),
-        "latency_ms_p95_all": _quantile([r["total_ms"] for r in uncached], 0.95),
-        "latency_ms_p50_answered": _quantile([r["total_ms"] for r in uncached_answered], 0.5),
-        "latency_ms_p95_answered": _quantile([r["total_ms"] for r in uncached_answered], 0.95),
+        "runner_errors": sum(r["reason"] == "runner_error" for r in rows),
+        "latency_n": len(timed),
+        "latency_ms_p50_all": _quantile([r["latency_ms"] for r in timed], 0.5),
+        "latency_ms_p95_all": _quantile([r["latency_ms"] for r in timed], 0.95),
+        "latency_ms_p50_answered": _quantile([r["latency_ms"] for r in timed_answered], 0.5),
+        "latency_ms_p95_answered": _quantile([r["latency_ms"] for r in timed_answered], 0.95),
         "mean_prompt_tokens": round(statistics.mean(r["prompt_tokens"] for r in rows), 1) if rows else None,
         "mean_completion_tokens": round(statistics.mean(r["completion_tokens"] for r in rows), 1) if rows else None,
         "mean_cost_usd_list_price": round(statistics.mean(r["cost_usd"] for r in rows), 6) if rows else None,
@@ -141,8 +144,22 @@ def main() -> None:
     pipeline = Pipeline(LockedRetriever(retriever), llm, config)
 
     def run_one(q: dict) -> dict:
+        try:
+            return _run_one(q)
+        except Exception as e:  # one odd model output must not kill a whole config
+            return {
+                "id": q["id"], "type": q["type"], "question": q["question"], "decision": "refuse",
+                "reason": "runner_error", "error": type(e).__name__, "answer": None, "citations": [],
+                "retrieved": [], "gold_rank": None, "grounding_verdict": None, "confidence": None,
+                "correctness": None, "total_ms": 0.0, "latency_ms": 0.0, "timings_ms": {},
+                "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0, "any_cached": False,
+            }
+
+    def _run_one(q: dict) -> dict:
         out = pipeline.ask(q["question"])
         hits = (out.get("retrieval") or {}).get("hits") or []
+        by_layer = out["usage"]["by_layer"]
+        retrieval_ms = sum(ms for name, ms in out["timings_ms"].items() if name.startswith("retrieval."))
         row = {
             "id": q["id"], "type": q["type"], "question": q["question"],
             "decision": out["decision"], "reason": out["reason"], "answer": out["answer"],
@@ -153,9 +170,10 @@ def main() -> None:
             "confidence": out.get("confidence"),
             "correctness": None,
             "total_ms": out["timings_ms"]["total"], "timings_ms": out["timings_ms"],
+            "latency_ms": round(retrieval_ms + sum(u.get("latency_ms", 0.0) for u in by_layer.values()), 1),
             "prompt_tokens": out["usage"]["prompt_tokens"], "completion_tokens": out["usage"]["completion_tokens"],
             "cost_usd": out["cost_estimate"]["usd"],
-            "any_cached": any(u["cached"] for u in out["usage"]["by_layer"].values()),
+            "any_cached": any(u["cached"] for u in by_layer.values()),
         }
         if q["type"] == "in_domain" and out["decision"] == "answer":
             row["correctness"] = judge_correctness(llm, q["question"], q["reference_answer"], out["answer"])["verdict"]

@@ -22,7 +22,7 @@ from .config import settings
 from .llm import LLMError, LLMResult, estimate_cost_usd
 from .retriever import Hit
 
-COST_LABEL = "estimated at list price; the demo itself runs on a flat subscription"
+COST_LABEL = "estimated at Cloudflare Workers AI list price; the demo itself runs on a flat subscription"
 
 OOD_SYSTEM = (
     "You are a strict topic classifier for a Kubernetes documentation assistant. "
@@ -122,6 +122,7 @@ class Pipeline:
                 "completion_tokens": res.completion_tokens,
                 "cost_usd": round(estimate_cost_usd(res.model, res.prompt_tokens, res.completion_tokens), 8),
                 "cached": res.cached,
+                "latency_ms": res.latency_ms,  # provider round trip of the successful attempt
             }
 
         def finish(decision: str, reason: str | None) -> dict:

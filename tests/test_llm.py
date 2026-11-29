@@ -103,5 +103,47 @@ def test_missing_key_fails_fast(tmp_path):
 
 
 def test_cost_estimate_uses_list_price():
-    assert estimate_cost_usd("openai/gpt-oss-120b", 1_000_000, 1_000_000) == pytest.approx(0.75)
+    assert estimate_cost_usd("openai/gpt-oss-120b", 1_000_000, 1_000_000) == pytest.approx(0.35 + 0.75)
     assert estimate_cost_usd("unknown/model", 1_000_000, 0) == pytest.approx(0.50)
+
+
+def test_unparseable_completion_is_evicted_and_retried_once(tmp_path):
+    bodies = ["sorry, no json", '{"a": 2}']
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(200, json=ok_body(bodies[min(calls["n"], len(bodies)) - 1]))
+
+    c = client(handler, tmp_path)
+    obj, res = c.chat_json("m", "s", "u", json_mode=True)
+    assert obj == {"a": 2} and calls["n"] == 2 and not res.cached
+    # the good completion replaced the bad one in the cache
+    obj, res = c.chat_json("m", "s", "u", json_mode=True)
+    assert obj == {"a": 2} and calls["n"] == 2 and res.cached
+
+
+def test_unparseable_twice_raises_and_leaves_no_cache_entry(tmp_path):
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(200, json=ok_body("still not json"))
+
+    c = client(handler, tmp_path)
+    with pytest.raises(LLMError):
+        c.chat_json("m", "s", "u")
+    assert calls["n"] == 2
+    assert not list(tmp_path.rglob("*.json"))
+    with pytest.raises(LLMError):  # nothing sticky: the next run asks the model again
+        c.chat_json("m", "s", "u")
+    assert calls["n"] == 4
+
+
+def test_stale_unparseable_cache_entry_is_replaced(tmp_path):
+    c = client(lambda r: httpx.Response(200, json=ok_body("garbage")), tmp_path)
+    c.chat("m", "s", "u")  # plain chat caches any non-empty text
+    assert len(list(tmp_path.rglob("*.json"))) == 1
+    c2 = client(lambda r: httpx.Response(200, json=ok_body('{"ok": true}')), tmp_path)
+    obj, _ = c2.chat_json("m", "s", "u")
+    assert obj == {"ok": True}

@@ -88,15 +88,9 @@ class LLMClient:
         key = hashlib.sha256(json.dumps([self.base_url, payload], sort_keys=True).encode()).hexdigest()
         return self.cache_dir / key[:2] / f"{key}.json"
 
-    def chat(
-        self,
-        model: str,
-        system: str,
-        user: str,
-        temperature: float = 0.0,
-        max_tokens: int = 800,
-        json_mode: bool = False,
-    ) -> LLMResult:
+    @staticmethod
+    def _payload(model: str, system: str, user: str, temperature: float = 0.0, max_tokens: int = 800,
+                 json_mode: bool = False) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -105,9 +99,23 @@ class LLMClient:
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        return payload
+
+    def chat(
+        self,
+        model: str,
+        system: str,
+        user: str,
+        temperature: float = 0.0,
+        max_tokens: int = 800,
+        json_mode: bool = False,
+        fresh: bool = False,
+    ) -> LLMResult:
+        """`fresh=True` skips the cache read (the new completion still overwrites the cache entry)."""
+        payload = self._payload(model, system, user, temperature, max_tokens, json_mode)
 
         path = self._cache_path(payload)
-        if self.use_cache and path.exists():
+        if self.use_cache and not fresh and path.exists():
             d = json.loads(path.read_text())
             return LLMResult(d["text"], model, d["prompt_tokens"], d["completion_tokens"], d["latency_ms"], True)
         if not self._api_key:
@@ -154,5 +162,20 @@ class LLMClient:
         raise LLMError(f"LLM request failed after {settings.llm_max_retries} attempts ({last})")
 
     def chat_json(self, model: str, system: str, user: str, **kw) -> tuple[dict[str, Any], LLMResult]:
+        """Chat + JSON parsing. An unparseable completion is never left in the cache: it is evicted and
+        the call is retried once without the cache, so a bad response cannot be replayed on re-runs."""
         res = self.chat(model, system, user, **kw)
-        return parse_json(res.text), res
+        try:
+            return parse_json(res.text), res
+        except LLMError:
+            self._evict(model, system, user, **kw)
+        res = self.chat(model, system, user, fresh=True, **kw)
+        try:
+            return parse_json(res.text), res
+        except LLMError:
+            self._evict(model, system, user, **kw)
+            raise
+
+    def _evict(self, model: str, system: str, user: str, **kw) -> None:
+        kw.pop("fresh", None)
+        self._cache_path(self._payload(model, system, user, **kw)).unlink(missing_ok=True)

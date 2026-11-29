@@ -1,6 +1,6 @@
 """Build the eval set: LLM-generated questions from sampled chunks, then filtering and a fixed split.
 
-    python -m evals.generate --n-candidates 340 --seed 13
+    python -m evals.generate --n-candidates 520 --seed 13 --test-fraction 0.33
 
 Stages (counts for every stage are written to evals/data/manifest.json):
   1. sample chunks (fixed seed, at most one chunk per document, no link-list sections)
@@ -62,6 +62,16 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+def _chunk_no(chunk_id: str) -> int:
+    return int(chunk_id.rsplit("#", 1)[1])
+
+
+def load_spot_checks(path: Path | None = None) -> dict[str, dict]:
+    """Side file with the agent's line-by-line checks, keyed by source chunk id (survives regeneration)."""
+    path = path or DATA_DIR / "spot_checks.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def _tokens(text: str) -> set[str]:
     return set(_norm(text).split())
 
@@ -120,6 +130,7 @@ def main() -> None:
         by_doc.setdefault(c["doc_id"], []).append(c)
     sampled = sample_chunks(chunks, args.n_candidates, args.seed)
     llm = LLMClient()
+    spot_checks = load_spot_checks()
     stats: dict[str, int] = {"sampled_chunks": len(sampled)}
     rejected: list[dict] = []
 
@@ -181,10 +192,15 @@ def main() -> None:
             rejected.append({"chunk_id": c["chunk_id"], "reason": reason, "question": item["question"],
                              "note": chk.get("note")})
             continue
+        # Chunks overlap, so the evidence quote can legitimately also sit in a NEIGHBOUR of the source
+        # chunk. Only neighbours count: a boilerplate quote repeated all over a long reference page must
+        # not turn every chunk of that page into a gold chunk.
         quote = _norm(item["evidence_quote"])
         gold = [c["chunk_id"]] + [
-            o["chunk_id"] for o in by_doc[c["doc_id"]] if o["chunk_id"] != c["chunk_id"] and quote in _norm(o["text"])
+            o["chunk_id"] for o in by_doc[c["doc_id"]]
+            if abs(_chunk_no(o["chunk_id"]) - _chunk_no(c["chunk_id"])) == 1 and quote in _norm(o["text"])
         ]
+        check = spot_checks.get(c["chunk_id"])
         items.append({
             "type": "in_domain",
             "question": item["question"].strip(),
@@ -194,7 +210,9 @@ def main() -> None:
             "gold_doc_id": c["doc_id"],
             "source_url": c["url"],
             "expected": "answer",
-            "human_reviewed": False,
+            # true = the AI coding agent (not a human) read question, answer and passage line by line
+            "agent_spot_checked": check is not None,
+            "agent_spot_check": check["verdict"] if check else None,
         })
     stats["kept_in_domain"] = len(items)
 
@@ -203,7 +221,7 @@ def main() -> None:
             items.append({
                 "type": kind, "question": q, "reference_answer": None, "evidence_quote": None,
                 "gold_chunk_ids": [], "gold_doc_id": None, "source_url": None,
-                "expected": "no_answer", "human_reviewed": False,
+                "expected": "no_answer", "agent_spot_checked": False, "agent_spot_check": None,
             })
     stats["out_of_domain"] = len(OUT_OF_DOMAIN)
     stats["unanswerable"] = len(UNANSWERABLE)
@@ -218,6 +236,7 @@ def main() -> None:
             group[idx]["split"] = "test" if rank < n_test else "dev"
     for n, item in enumerate(items, start=1):
         item["id"] = f"q-{n:04d}"
+    stats["agent_spot_checked"] = sum(bool(i["agent_spot_checked"]) for i in items)
     stats["dev"] = sum(i["split"] == "dev" for i in items)
     stats["test"] = sum(i["split"] == "test" for i in items)
 

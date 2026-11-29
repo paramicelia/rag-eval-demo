@@ -1,22 +1,21 @@
 {
   "corpus_commit": "38552b318453cbf9e282f36262a6f163bb7a8017",
   "seed": 13,
-  "test_fraction": 0.35,
+  "test_fraction": 0.33,
   "generator_model": "openai/gpt-oss-120b",
   "checker_model": "meta-llama/llama-3.3-70b-instruct",
   "stages": {
-    "sampled_chunks": 340,
-    "rejected_evidence_quote_not_in_chunk": 78,
-    "rejected_deictic_wording": 15,
-    "rejected_generator_skipped": 4,
-    "rejected_llm_error": 4,
-    "after_heuristics_and_dedupe": 239,
-    "rejected_checker_not_self_contained": 41,
-    "rejected_checker_error": 1,
-    "kept_in_domain": 197,
+    "sampled_chunks": 520,
+    "rejected_evidence_quote_not_in_chunk": 123,
+    "rejected_deictic_wording": 21,
+    "rejected_generator_skipped": 11,
+    "after_heuristics_and_dedupe": 365,
+    "rejected_checker_not_self_contained": 70,
+    "kept_in_domain": 295,
     "out_of_domain": 18,
     "unanswerable": 16,
-    "dev": 150,
-    "test": 81
+    "agent_spot_checked": 30,
+    "dev": 221,
+    "test": 108
   }
 }

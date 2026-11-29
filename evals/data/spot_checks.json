@@ -1,0 +1,152 @@
+{
+ "setup/production-environment/container-runtimes#013": {
+  "verdict": "ok",
+  "question": "How can you apply a changed pause_image setting in CRI‑O without restarting the service?",
+  "note": ""
+ },
+ "reference/using-api/deprecation-guide#002": {
+  "verdict": "ok",
+  "question": "What is the new name for the PriorityLevelConfiguration field `spec.limited.assuredConcurrencyShares` in the flowcontrol.apiserver.k8s.io/v1 API version?",
+  "note": ""
+ },
+ "reference/instrumentation/native-histograms#008": {
+  "verdict": "ok",
+  "question": "What Prometheus configuration change restores classic histogram ingestion when dashboards still use classic histogram queries after enabling native histograms?",
+  "note": ""
+ },
+ "tasks/administer-cluster/certificates#001": {
+  "verdict": "ok",
+  "question": "What OpenSSL command generates a self‑signed CA certificate and how can you set its validity period?",
+  "note": ""
+ },
+ "tasks/administer-cluster/kubeadm/change-package-repository#001": {
+  "verdict": "ok",
+  "question": "How can I verify on an Ubuntu system that I am using the community-owned Kubernetes apt repository?",
+  "note": ""
+ },
+ "tasks/debug/debug-cluster/kubectl-node-debug#002": {
+  "verdict": "ok",
+  "question": "When using `kubectl debug node`, where is the node's root filesystem mounted inside the debugging pod?",
+  "note": ""
+ },
+ "tasks/job/indexed-parallel-processing-static#000": {
+  "verdict": "ok",
+  "question": "Which environment variable does the control plane automatically set to expose the pod index for an indexed Job?",
+  "note": ""
+ },
+ "tasks/access-application-cluster/list-all-running-container-images#001": {
+  "verdict": "issue",
+  "question": "What jsonpath expression should be used with kubectl to list all container image names from all pods across all namespaces?",
+  "note": "Reference answer repeats a jsonpath expression that the markdown cleanup damaged: the docs say {.items[*].spec['initContainers', 'containers'][*].image}, the ingested passage lost the square brackets. Ingest bug, not a generator error."
+ },
+ "concepts/security/hardening-guide/authentication-mechanisms#008": {
+  "verdict": "ok",
+  "question": "What security measure must be used between an authenticating proxy and the Kubernetes API server to prevent traffic interception?",
+  "note": ""
+ },
+ "concepts/storage/storage-limits#004": {
+  "verdict": "ok",
+  "question": "What is the minimum allowed value for the nodeAllocatableUpdatePeriodSeconds field in a CSIDriver specification?",
+  "note": ""
+ },
+ "concepts/security/security-checklist#000": {
+  "verdict": "issue",
+  "question": "What does the checklist say about the sufficiency of checklists for achieving a good security posture?",
+  "note": "Question is not self-contained ('the checklist' - which one?). The checker model let it through."
+ },
+ "concepts/security/pod-security-standards#013": {
+  "verdict": "ok",
+  "question": "Is there an API standard that defines whether a Pod is considered sandboxed in Kubernetes?",
+  "note": ""
+ },
+ "tasks/configure-pod-container/configure-service-account#012": {
+  "verdict": "ok",
+  "question": "What audience does the Kubernetes API server use by default for ServiceAccount tokens if the --service-account-issuer flag is set but --api-audiences is not provided?",
+  "note": ""
+ },
+ "tasks/access-application-cluster/access-cluster#004": {
+  "verdict": "ok",
+  "question": "When using curl to directly access the Kubernetes API server without kubectl proxy, which flag is shown in the example to bypass certificate verification?",
+  "note": "Correct. Wording 'shown in the example' is borderline deictic but the question names the scenario."
+ },
+ "concepts/configuration/organize-cluster-access-kubeconfig#005": {
+  "verdict": "ok",
+  "question": "When merging kubeconfig files, which source has the highest priority for determining the cluster's server address?",
+  "note": ""
+ },
+ "tutorials/security/apparmor#009": {
+  "verdict": "ok",
+  "question": "Which tools can automatically generate AppArmor profile rules by monitoring an application's activity?",
+  "note": ""
+ },
+ "concepts/workloads/controllers/job#032": {
+  "verdict": "ok",
+  "question": "If a Job's successPolicy specifies both succeededIndexes and succeededCount, when does the job controller mark the Job as succeeded?",
+  "note": ""
+ },
+ "reference/instrumentation/metrics#031": {
+  "verdict": "issue",
+  "question": "What is the stability level and metric type of the apiserver_impersonation_authorization_attempts_total metric?",
+  "note": "Question and answer are right, but the evidence quote is boilerplate repeated across the metrics reference, so the gold set was 72 chunks. Fixed in generate.py (only neighbours of the source chunk can be gold); the passage also still contains raw HTML <label> tags."
+ },
+ "setup/best-practices/enforcing-pod-security-standards#002": {
+  "verdict": "ok",
+  "question": "What is the recommended practice for using the warn mode when you want workload authors to adjust their pods to meet the desired security level?",
+  "note": ""
+ },
+ "concepts/cluster-administration/admission-webhooks-good-practices#027": {
+  "verdict": "ok",
+  "question": "Do mutating admission webhooks run in a consistent order during the admission process?",
+  "note": ""
+ },
+ "concepts/workloads/management#006": {
+  "verdict": "ok",
+  "question": "In a Kubernetes canary deployment, which label is used to distinguish the stable and canary Pods?",
+  "note": ""
+ },
+ "concepts/overview/kubernetes-api#011": {
+  "verdict": "ok",
+  "question": "When does Kubernetes stop serving a beta API version and require use of the replacement API version?",
+  "note": ""
+ },
+ "contribute/generate-ref-docs/config-api#000": {
+  "verdict": "ok",
+  "question": "Where can you find the published reference documentation for Kubernetes Configuration APIs?",
+  "note": ""
+ },
+ "contribute/analytics#000": {
+  "verdict": "ok",
+  "question": "Since when has the kubernetes.io analytics dashboard been collecting data using Google Analytics 4?",
+  "note": ""
+ },
+ "reference/access-authn-authz/admission-controllers#001": {
+  "verdict": "ok",
+  "question": "Can admission controllers block read operations such as get, watch, or list on Kubernetes objects?",
+  "note": ""
+ },
+ "concepts/cluster-administration/swap-memory-management#008": {
+  "verdict": "ok",
+  "question": "Which kubectl command can be used to list nodes and show whether each node has swap provisioned according to Node Feature Discovery?",
+  "note": ""
+ },
+ "reference/node/kubelet-sync-loop#001": {
+  "verdict": "ok",
+  "question": "What component does the kubelet rely on to periodically poll the container runtime for container state changes?",
+  "note": ""
+ },
+ "tasks/configure-pod-container/configure-emptydir-volume-mode#001": {
+  "verdict": "ok",
+  "question": "What default Unix permission bits are applied to an emptyDir volume directory if the emptyDir.mode field is not specified?",
+  "note": ""
+ },
+ "tasks/configure-pod-container/translate-compose-kubernetes#004": {
+  "verdict": "ok",
+  "question": "What happens to common configuration when multiple docker-compose files are provided to kompose convert?",
+  "note": ""
+ },
+ "reference/networking/virtual-ips#026": {
+  "verdict": "ok",
+  "question": "What feature gate must be enabled to replace the etcd allocator with IPAddress and ServiceCIDR objects for Service IP allocation?",
+  "note": ""
+ }
+}
