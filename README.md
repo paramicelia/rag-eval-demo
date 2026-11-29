@@ -35,17 +35,17 @@ embedding runtime), so the eval numbers below are not measurements of the live d
 ```mermaid
 flowchart TD
     Q[Question] --> OOD{"1. Out-of-domain check<br/>LLM classifier"}
-    OOD -- out of domain --> R1[refuse: out_of_domain]
+    OOD -- out of domain --> R1["refuse: out_of_domain"]
     OOD -- in domain --> RET["2. Retrieval<br/>dense top 30 (bge-small, numpy)<br/>+ BM25 top 30 (bm25s)<br/>RRF fusion, rerank (ms-marco-MiniLM-L-6-v2), top 5"]
     RET --> GATE{"Retrieval gate<br/>best rerank score at least 0.52<br/>(tuned on dev)"}
-    GATE -- below --> R2[not_in_docs: low_retrieval]
+    GATE -- below --> R2["not_in_docs: low_retrieval"]
     GATE -- pass --> GEN["3. Generation with citations<br/>gpt-oss-20b, JSON output"]
-    GEN -- model abstains --> R3[not_in_docs: model_abstained]
+    GEN -- model abstains --> R3["not_in_docs: model_abstained"]
     GEN --> GR{"4. Grounding judge<br/>llama-3.3-70b"}
-    GR -- not fully grounded --> R4[refuse: ungrounded]
+    GR -- not fully grounded --> R4["refuse: ungrounded"]
     GR -- grounded --> CONF{"5. Confidence gate<br/>has citations, confidence at least 0.5"}
-    CONF -- fail --> R5[refuse: low_confidence]
-    CONF -- pass --> A[answer + citations + timings + token usage + cost estimate]
+    CONF -- fail --> R5["refuse: low_confidence"]
+    CONF -- pass --> A["answer + citations + timings + token usage + cost estimate"]
 ```
 
 ### Live stack (Cloudflare Worker, free plan)
@@ -54,7 +54,7 @@ flowchart TD
 flowchart TD
     U["Browser UI at /"] -->|"POST /ask"| W[Worker]
     W --> RL{"Rate limit in D1<br/>per IP per hour, 300 per day globally"}
-    RL -- over --> E429[429 + Retry-After]
+    RL -- over --> E429["429 + Retry-After"]
     RL -- ok --> P["Same 5 layers as the Python pipeline<br/>(prompts and prices generated from the Python source)"]
     P --> EMB["Workers AI<br/>@cf/baai/bge-small-en-v1.5 (pooling cls)"]
     EMB --> SCAN["Brute-force scan in the isolate<br/>6,807 x 384 int8 vectors, top 30"]
