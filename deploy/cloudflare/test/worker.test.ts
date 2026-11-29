@@ -164,6 +164,14 @@ test("rate limit: third question from one address in an hour gets 429 + Retry-Af
   assert.equal(admin.status, 200);
 });
 
+test("rate limit: addresses inside one IPv6 /64 share a counter", async () => {
+  const fake = setup();
+  const from = (ip: string) => call(fake, "/ask", { ...askBody("What is a Pod?"), ip });
+  assert.equal((await from("2001:db8:1:2::1")).status, 200);
+  assert.equal((await from("2001:db8:1:2:aaaa::2")).status, 200);
+  assert.equal((await from("2001:db8:1:2:bbbb:cccc:dddd:3")).status, 429);
+});
+
 test("global daily cap returns 429", async () => {
   const fake = setup({ RATE_GLOBAL_PER_DAY: "1", RATE_PER_IP_PER_HOUR: "50" });
   assert.equal((await call(fake, "/ask", askBody("What is a Pod?"))).status, 200);

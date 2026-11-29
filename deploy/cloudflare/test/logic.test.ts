@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { GEN_SYSTEM, GROUNDING_SYSTEM, OOD_SYSTEM } from "../src/constants.ts";
 import {
   clampConfidence, embedText, estimateCostUsd, extractCitations, formatContext, ftsQuery, fusedOrder, intEnv,
-  l2normalize, LLMError, parseJson, rateKeys, rerankToProb, rrfFuse, scanTopK, sigmoid, validateQuestion,
+  l2normalize, LLMError, parseJson, rateKeys, rateLimitSubject, rerankText, rerankToProb, rrfFuse, scanTopK, sigmoid, validateQuestion,
 } from "../src/logic.ts";
 
 test("prompts are present and ask for JSON", () => {
@@ -114,4 +114,24 @@ test("estimateCostUsd uses the list price table and a fallback", () => {
   assert.equal(intEnv("0.3", 1), 0.3);
   assert.equal(intEnv(undefined, 7), 7);
   assert.equal(intEnv("abc", 7), 7);
+});
+
+test("rateLimitSubject: IPv4 unchanged, IPv6 collapses to /64, IPv4-mapped to IPv4", () => {
+  assert.equal(rateLimitSubject("203.0.113.7"), "203.0.113.7");
+  assert.equal(rateLimitSubject("2001:0DB8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(rateLimitSubject("2001:db8:1:2:1::1"), rateLimitSubject("2001:db8:1:2:ffff:eeee:dddd:cccc"));
+  assert.notEqual(rateLimitSubject("2001:db8:1:2::1"), rateLimitSubject("2001:db8:1:3::1"));
+  assert.equal(rateLimitSubject("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(rateLimitSubject("::1"), "0:0:0:0::/64");
+  assert.equal(rateLimitSubject("::FFFF:198.51.100.4"), "198.51.100.4");
+});
+
+test("rerankText: title > section, then the first maxWords words", () => {
+  assert.equal(rerankText({ title: "Pods", section: "Using", text: "a  b\nc d e" }, 3), "Pods > Using\na b c");
+  assert.equal(rerankText({ title: "Pods", text: "a b" }, 10), "Pods\na b");
+});
+
+test("clampConfidence maps booleans like Python float(bool)", () => {
+  assert.equal(clampConfidence(true), 1);
+  assert.equal(clampConfidence(false), 0);
 });

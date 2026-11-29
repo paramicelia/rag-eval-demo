@@ -39,9 +39,21 @@ function parseJson(text) {
   }
   throw new LLMError("model did not return a JSON object");
 }
-function embedText(c) {
+function rerankText(c, maxWords) {
+  const words = c.text.split(/\s+/).filter(Boolean).slice(0, maxWords).join(" ");
   return `${c.title}${c.section ? " > " + c.section : ""}
-${c.text}`;
+${words}`;
+}
+function rateLimitSubject(ip) {
+  if (!ip.includes(":")) return ip;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [headStr, tailStr] = ip.toLowerCase().split("::", 2);
+  const head = headStr ? headStr.split(":") : [];
+  const tail = tailStr ? tailStr.split(":") : [];
+  const groups = ip.includes("::") ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  const first = Array.from({ length: 4 }, (_, i) => (groups[i] ?? "0").replace(/^0+(?=.)/, "") || "0");
+  return `${first.join(":")}::/64`;
 }
 function formatContext(hits, maxWords = 260) {
   return hits.map((h, i) => {
@@ -82,6 +94,7 @@ function extractCitations(answer, listed, nHits) {
 }
 function clampConfidence(v) {
   if (v === void 0) return 0;
+  if (typeof v === "boolean") return v ? 1 : 0;
   const x = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0;
 }
@@ -253,7 +266,7 @@ Question: ${question}`,
       cfg.generation_max_tokens
     ));
     record("generation", genRes);
-    const answer = String(gen.answer ?? "").trim();
+    const answer = String(gen.answer || "").trim();
     if (gen.answerable === false || !answer) return finish("not_in_docs", "model_abstained");
     const citedIdx = extractCitations(answer, gen.citations, hits.length);
     out.answer = answer;
@@ -275,8 +288,8 @@ ${answer}`,
         cfg.grounding_max_tokens
       ));
       record("grounding", gRes);
-      const verdict = String(g.verdict ?? "").toLowerCase();
-      out.grounding = { verdict, unsupported_claims: g.unsupported_claims || [] };
+      const verdict = String(g.verdict || "").toLowerCase();
+      out.grounding = { verdict, unsupported_claims: Array.isArray(g.unsupported_claims) ? g.unsupported_claims : [] };
       if (verdict !== "grounded") {
         out.answer = null;
         return finish("refuse", "ungrounded");
@@ -450,6 +463,8 @@ async function isAdmin(request, env) {
   return diff === 0;
 }
 var vectorsPromise = null;
+var vectors = null;
+var VECTORS_TIMEOUT_MS = 1e4;
 var vectorsInfo = null;
 function dataBase(env) {
   return (env.DATA_BASE_URL || DEFAULT_DATA_BASE_URL).replace(/\/+$/, "");
@@ -498,6 +513,26 @@ function loadVectors(env, ctx) {
   }
   return vectorsPromise;
 }
+async function getVectors(env, ctx) {
+  if (vectors) return vectors;
+  const p = loadVectors(env, ctx);
+  p.then((v) => {
+    vectors = v;
+  }, () => {
+  });
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      if (vectorsPromise === p) vectorsPromise = null;
+      reject(new RetrievalError("corpus vectors load timed out"));
+    }, VECTORS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([p, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function embedQuery(env, text, isQuery) {
   const out = await env.AI.run(EMBEDDING_MODEL, { text: [(isQuery ? QUERY_PREFIX : "") + text], pooling: "cls" });
   const v = out?.data?.[0];
@@ -510,7 +545,7 @@ async function retrieve(env, ctx, question, k) {
   const candK = Math.max(DEFAULTS.candidate_k, k);
   const timings = {};
   let t = Date.now();
-  const [vec, raw] = await Promise.all([loadVectors(env, ctx), embedQuery(env, question, true)]);
+  const [vec, raw] = await Promise.all([getVectors(env, ctx), embedQuery(env, question, true)]);
   if (raw.length !== vec.dim) throw new RetrievalError("embedding dimension mismatch");
   timings.embed = Date.now() - t;
   t = Date.now();
@@ -543,7 +578,7 @@ async function retrieve(env, ctx, question, k) {
   t = Date.now();
   const rr = await env.AI.run(RERANKER_MODEL, {
     query: question,
-    contexts: present.map((id) => ({ text: embedText(byId.get(id)) })),
+    contexts: present.map((id) => ({ text: rerankText(byId.get(id), DEFAULTS.max_passage_words) })),
     top_k: present.length
   });
   const rawScores = new Array(present.length).fill(NaN);
@@ -735,6 +770,8 @@ function pipelineConfig(env) {
   };
 }
 async function handleAsk(request, env, ctx, log) {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) return json({ detail: "request body too large" }, 413);
   const rawBody = await request.text();
   if (rawBody.length > MAX_BODY_CHARS) return json({ detail: "request body too large" }, 413);
   let body;
@@ -747,7 +784,7 @@ async function handleAsk(request, env, ctx, log) {
   if (!v.ok) return json({ detail: v.detail }, 422);
   if (!env.LLM_API_KEY || !env.LLM_BASE_URL) return json({ detail: "LLM endpoint is not configured" }, 503);
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const ipHash = hex(await sha256(`${ip}|${env.IP_HASH_SALT ?? ""}`)).slice(0, 16);
+  const ipHash = hex(await sha256(`${rateLimitSubject(ip)}|${env.IP_HASH_SALT ?? ""}`)).slice(0, 16);
   log.ip_hash = ipHash;
   log.q_chars = v.question.length;
   if (env.LOG_QUESTIONS === "1") log.question = v.question;

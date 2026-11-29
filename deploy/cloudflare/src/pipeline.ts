@@ -157,7 +157,7 @@ export async function ask(question: string, cfg: PipelineConfig, deps: PipelineD
       deps.chatJson(cfg.generator_model, GEN_SYSTEM, `Context passages:\n${context}\n\nQuestion: ${question}`,
         cfg.generation_max_tokens));
     record("generation", genRes);
-    const answer = String(gen.answer ?? "").trim();
+    const answer = String(gen.answer || "").trim();
     if (gen.answerable === false || !answer) return finish("not_in_docs", "model_abstained");
 
     const citedIdx = extractCitations(answer, gen.citations, hits.length);
@@ -175,8 +175,8 @@ export async function ask(question: string, cfg: PipelineConfig, deps: PipelineD
         deps.chatJson(cfg.judge_model, GROUNDING_SYSTEM, `Context passages:\n${context}\n\nAnswer to check:\n${answer}`,
           cfg.grounding_max_tokens));
       record("grounding", gRes);
-      const verdict = String(g.verdict ?? "").toLowerCase();
-      out.grounding = { verdict, unsupported_claims: g.unsupported_claims || [] };
+      const verdict = String(g.verdict || "").toLowerCase();
+      out.grounding = { verdict, unsupported_claims: Array.isArray(g.unsupported_claims) ? g.unsupported_claims : [] };
       if (verdict !== "grounded") {
         out.answer = null;
         return finish("refuse", "ungrounded");

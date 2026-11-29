@@ -25,20 +25,16 @@ if (existsSync(binPath) && existsSync(idsPath)) {
 }
 
 const queries = Array.from({ length: 300 }, () => l2normalize(Array.from({ length: dim }, () => Math.random() - 0.5)));
+// very first scanTopK call of the process, before any JIT warm-up
+const tc = performance.now();
+scanTopK(m, n, dim, queries[0], 30);
+const cold = performance.now() - tc;
 for (let i = 0; i < 50; i++) scanTopK(m, n, dim, queries[i], 30); // JIT warm-up
 const times = [];
-let cold = null;
 for (const q of queries) {
   const t0 = performance.now();
   scanTopK(m, n, dim, q, 30);
   times.push(performance.now() - t0);
-}
-// "cold" = first call in a fresh function context is not reproducible here; report the first warm-up-free call instead
-{
-  const fresh = new Int8Array(m);
-  const t0 = performance.now();
-  scanTopK(fresh, n, dim, queries[0], 30);
-  cold = performance.now() - t0;
 }
 times.sort((a, b) => a - b);
 const pct = (p) => times[Math.min(times.length - 1, Math.floor(p * times.length))];
@@ -49,6 +45,6 @@ const parseMs = performance.now() - t0;
 console.log(JSON.stringify({
   source, rows: n, dim, queries: times.length, top_k: 30,
   scan_ms_p50: +pct(0.5).toFixed(2), scan_ms_p95: +pct(0.95).toFixed(2), scan_ms_max: +times[times.length - 1].toFixed(2),
-  scan_ms_on_fresh_buffer: +cold.toFixed(2), ids_json_parse_ms_once_per_isolate: +parseMs.toFixed(2),
+  scan_ms_first_call_cold_jit: +cold.toFixed(2), ids_json_parse_ms_once_per_isolate: +parseMs.toFixed(2),
   node: process.version, cpu: os.cpus()[0]?.model ?? "unknown",
 }, null, 2));

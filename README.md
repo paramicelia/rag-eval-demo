@@ -52,7 +52,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    U[Browser UI at /] -->|POST /ask| W[Worker]
+    U["Browser UI at /"] -->|"POST /ask"| W[Worker]
     W --> RL{"Rate limit in D1<br/>per IP per hour, 300 per day globally"}
     RL -- over --> E429[429 + Retry-After]
     RL -- ok --> P["Same 5 layers as the Python pipeline<br/>(prompts and prices generated from the Python source)"]
@@ -68,7 +68,7 @@ flowchart TD
     GH["raw.githubusercontent.com<br/>deploy/data: emb-int8.bin, ids.json, chunks-NNN.jsonl"] -.->|once per isolate / at ingest| W
 ```
 
-Why no vector database: 6,807 x 384 int8 values are 2.6 MB. A full scan costs about 1.7 ms of CPU
+Why no vector database: 6,807 x 384 int8 values are 2.6 MB. A full scan costs about 1.7 ms of CPU on a laptop
 (see [benchmark](#int8-scan-benchmark)), which is cheaper to operate than any index.
 
 ## Eval results
@@ -135,10 +135,11 @@ Workers AI query embedding used live was not part of this comparison.
 
 | | ms |
 |---|---|
-| scan p50 | 1.71 |
-| scan p95 | 1.80 |
-| scan max | 2.34 |
-| `ids.json` parse (once per isolate) | 0.37 |
+| scan p50 (warmed-up JIT) | 1.72 |
+| scan p95 | 1.79 |
+| scan max | 2.14 |
+| first scan of the process, before JIT warm-up | 2.80 |
+| `ids.json` parse (once per isolate) | 0.45 |
 
 Node and the Workers runtime both use V8, but this is a laptop, not Cloudflare hardware. The number shows
 the scan is in the low milliseconds against the free plan's 10 ms CPU budget; it was not measured on
@@ -219,8 +220,9 @@ Design notes:
   `src/config.py`; a Python test fails when it is stale. Layer order, decisions, reasons and JSON keys are
   covered by Worker unit tests.
 - **Rate limits in D1.** Per IP per hour (default 20) and a global cap of 300 questions per day, counted
-  with an atomic upsert. IPs are stored only as a truncated SHA-256. If the counter is unavailable the
-  Worker fails closed (503) instead of calling the LLM unmetered.
+  with an atomic upsert. IPv6 clients are counted per /64 prefix, so rotating addresses inside one network
+  does not multiply the allowance. IPs are stored only as a truncated SHA-256. If the counter is unavailable
+  the Worker fails closed (503) instead of calling the LLM unmetered.
 - **Retrieval gate.** `GATE_MIN_RERANK` defaults to 0.2 for `@cf/baai/bge-reranker-base`. This value is
   **not tuned**: the evaluated 0.52 belongs to a different reranker. 0.2 is deliberately low, so the gate
   only stops clearly unrelated retrievals and the generator's abstention plus the grounding judge do the
@@ -278,8 +280,17 @@ The LLM-based eval is not part of CI; it is run manually with `make eval`.
 - **Flat-subscription LLM endpoint.** The evals and the demo call a flat-rate OpenAI-compatible endpoint.
   Cost figures are estimates at Cloudflare Workers AI list prices (checked 2026-11-29), not money spent,
   and latency was measured with 4 parallel questions against a shared endpoint; it is not a load test.
-- **Free-plan limits.** The scan benchmark is from a laptop, not from Cloudflare. The corpus files are
-  fetched from GitHub on a cold isolate, which makes the first request slower.
+- **Free-plan limits, not measured on Cloudflare.** The scan benchmark is from a laptop with a warmed-up
+  JIT. The first request of a new isolate also downloads 2.6 MB of vectors and parses the id list, and may
+  exceed the 10 ms CPU budget of the free plan; that has to be watched in Workers Logs after deployment.
+- **Corpus files come from GitHub.** A new isolate fetches the vector file from raw.githubusercontent.com;
+  the edge cache is best effort. If GitHub throttles the request, `/ask` answers 503 until it succeeds.
+  A production setup would serve these two files from R2, KV or static assets.
+- **Reranker score scale is detected, not configured.** By default the Worker applies a sigmoid only when
+  a score falls outside [0, 1]; set `RERANK_SCORE_KIND` once the real output of the model is known.
+- **The Worker has only been tested off-platform.** Its unit and handler tests run in Node with fake D1 and
+  Workers AI bindings. D1 SQL (FTS5, `json_each` ingest), Workers AI response shapes and the Cache API are
+  written against the documentation and are confirmed only by the live deployment.
 
 ## Repository layout
 

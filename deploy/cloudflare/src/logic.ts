@@ -56,6 +56,23 @@ export function embedText(c: { title: string; section?: string; text: string }):
   return `${c.title}${c.section ? " > " + c.section : ""}\n${c.text}`;
 }
 
+export function rerankText(c: { title: string; section?: string; text: string }, maxWords: number): string {
+  const words = c.text.split(/\s+/).filter(Boolean).slice(0, maxWords).join(" ");
+  return `${c.title}${c.section ? " > " + c.section : ""}\n${words}`;
+}
+
+export function rateLimitSubject(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [headStr, tailStr] = ip.toLowerCase().split("::", 2);
+  const head = headStr ? headStr.split(":") : [];
+  const tail = tailStr ? tailStr.split(":") : [];
+  const groups = ip.includes("::") ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  const first = Array.from({ length: 4 }, (_, i) => (groups[i] ?? "0").replace(/^0+(?=.)/, "") || "0");
+  return `${first.join(":")}::/64`;
+}
+
 export function formatContext(
   hits: { title: string; section?: string; text: string }[],
   maxWords = 260,
@@ -112,6 +129,7 @@ export function extractCitations(answer: string, listed: unknown, nHits: number)
 
 export function clampConfidence(v: unknown): number {
   if (v === undefined) return 0;
+  if (typeof v === "boolean") return v ? 1 : 0;
   const x = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0;
 }

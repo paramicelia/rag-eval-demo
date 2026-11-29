@@ -91,7 +91,7 @@ test("gate passes when the score equals the threshold", async () => {
 });
 
 test("model abstains -> not_in_docs / model_abstained", async () => {
-  for (const gen of [{ answerable: false, answer: "" }, { answerable: true, answer: "  " }]) {
+  for (const gen of [{ answerable: false, answer: "" }, { answerable: true, answer: "  " }, { answerable: true, answer: 0 }, { answerable: true, answer: false }, { answerable: true, answer: [] }]) {
     const out = await ask("q?", CFG, fakeDeps({ gen }));
     assert.equal(out.decision, "not_in_docs");
     assert.equal(out.reason, "model_abstained");

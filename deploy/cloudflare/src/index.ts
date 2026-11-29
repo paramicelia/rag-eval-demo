@@ -10,7 +10,7 @@
 
 import { DEFAULTS, QUERY_PREFIX } from "./constants.ts";
 import {
-  embedText, ftsQuery, fusedOrder, intEnv, l2normalize, LLMError, parseJson, rateKeys, rerankToProb, roundTo,
+  ftsQuery, fusedOrder, intEnv, l2normalize, LLMError, parseJson, rateKeys, rateLimitSubject, rerankText, rerankToProb, roundTo,
   rrfFuse, scanTopK, validateQuestion,
 } from "./logic.ts";
 import type { Chunk } from "./logic.ts";
@@ -115,6 +115,8 @@ interface Vectors {
   scale: number;
 }
 let vectorsPromise: Promise<Vectors> | null = null;
+let vectors: Vectors | null = null;
+const VECTORS_TIMEOUT_MS = 10_000;
 let vectorsInfo: { n: number; dim: number } | null = null;
 
 function dataBase(env: Env): string {
@@ -165,6 +167,24 @@ function loadVectors(env: Env, ctx: Ctx): Promise<Vectors> {
   return vectorsPromise;
 }
 
+async function getVectors(env: Env, ctx: Ctx): Promise<Vectors> {
+  if (vectors) return vectors;
+  const p = loadVectors(env, ctx);
+  p.then((v) => { vectors = v; }, () => {}); // no unhandled rejection; remember the resolved value
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      if (vectorsPromise === p) vectorsPromise = null;
+      reject(new RetrievalError("corpus vectors load timed out"));
+    }, VECTORS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([p, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function embedQuery(env: Env, text: string, isQuery: boolean): Promise<number[]> {
   const out = await env.AI.run(EMBEDDING_MODEL, { text: [(isQuery ? QUERY_PREFIX : "") + text], pooling: "cls" });
   const v = out?.data?.[0];
@@ -182,7 +202,7 @@ async function retrieve(env: Env, ctx: Ctx, question: string, k: number): Promis
   // Date.now() only advances across I/O inside a Worker, so pure-CPU steps (the scan) read as ~0 ms here;
   // the scan cost is measured offline by bench/scan-bench.mjs.
   let t = Date.now();
-  const [vec, raw] = await Promise.all([loadVectors(env, ctx), embedQuery(env, question, true)]);
+  const [vec, raw] = await Promise.all([getVectors(env, ctx), embedQuery(env, question, true)]);
   if (raw.length !== vec.dim) throw new RetrievalError("embedding dimension mismatch");
   timings.embed = Date.now() - t;
 
@@ -223,7 +243,7 @@ async function retrieve(env: Env, ctx: Ctx, question: string, k: number): Promis
 
   t = Date.now();
   const rr = await env.AI.run(RERANKER_MODEL, {
-    query: question, contexts: present.map((id) => ({ text: embedText(byId.get(id)!) })), top_k: present.length,
+    query: question, contexts: present.map((id) => ({ text: rerankText(byId.get(id)!, DEFAULTS.max_passage_words) })), top_k: present.length,
   });
   const rawScores: number[] = new Array(present.length).fill(NaN);
   for (const item of rr?.response ?? []) {
@@ -409,6 +429,8 @@ function pipelineConfig(env: Env): PipelineConfig {
 }
 
 async function handleAsk(request: Request, env: Env, ctx: Ctx, log: Log): Promise<Response> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) return json({ detail: "request body too large" }, 413);
   const rawBody = await request.text();
   if (rawBody.length > MAX_BODY_CHARS) return json({ detail: "request body too large" }, 413);
   let body: unknown;
@@ -422,7 +444,7 @@ async function handleAsk(request: Request, env: Env, ctx: Ctx, log: Log): Promis
   if (!env.LLM_API_KEY || !env.LLM_BASE_URL) return json({ detail: "LLM endpoint is not configured" }, 503);
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const ipHash = hex(await sha256(`${ip}|${env.IP_HASH_SALT ?? ""}`)).slice(0, 16);
+  const ipHash = hex(await sha256(`${rateLimitSubject(ip)}|${env.IP_HASH_SALT ?? ""}`)).slice(0, 16);
   log.ip_hash = ipHash;
   log.q_chars = v.question.length;
   if (env.LOG_QUESTIONS === "1") log.question = v.question;
