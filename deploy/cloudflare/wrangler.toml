@@ -1,0 +1,35 @@
+# Reference configuration. The live Worker is uploaded as the single bundled module
+# dist-worker.js through the Cloudflare API with the same bindings, so nothing here is
+# required at runtime: every setting has a default in src/index.ts.
+name = "rag-eval-demo"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rag-eval-demo"
+database_id = "548dbb03-56cd-465b-919d-6fedcc8f9bd1"
+
+[observability]
+enabled = true
+
+# Secrets (wrangler secret put <NAME>):
+#   LLM_API_KEY, LLM_BASE_URL   OpenAI-compatible chat completions endpoint
+#   ADMIN_TOKEN                 bearer token for /admin/*
+#   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST   optional tracing
+#
+# Optional plain variables (defaults in src/index.ts):
+# [vars]
+# GENERATOR_MODEL = "openai/gpt-oss-20b"
+# JUDGE_MODEL = "meta-llama/llama-3.3-70b-instruct"
+# GATE_MIN_RERANK = "0.2"          # NOT tuned for @cf/baai/bge-reranker-base, see README
+# RERANK_SCORE_KIND = "auto"       # auto | prob | logit
+# MIN_CONFIDENCE = "0.5"
+# RATE_PER_IP_PER_HOUR = "20"
+# RATE_GLOBAL_PER_DAY = "300"
+# DATA_BASE_URL = "https://raw.githubusercontent.com/paramicelia/rag-eval-demo/main/deploy/data"
+# LOG_QUESTIONS = "0"              # 1 = include the question text in the request log line

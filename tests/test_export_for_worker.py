@@ -34,3 +34,29 @@ def test_reexport_removes_stale_parts(tmp_path):
     manifest = export_for_worker.export(_chunks(120), tmp_path, part_size=100)
     assert manifest["n_parts"] == 2
     assert sorted(p.name for p in tmp_path.glob("chunks-*.jsonl")) == ["chunks-000.jsonl", "chunks-001.jsonl"]
+
+
+def test_quantize_int8_shape_dtype_scale_error():
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    emb = rng.normal(size=(50, 384)).astype(np.float32)
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    q, scale = export_for_worker.quantize_int8(emb)
+    assert q.shape == emb.shape and q.dtype == np.int8
+    assert abs(scale - 127 / np.abs(emb).max()) < 1e-4
+    assert int(np.abs(q).max()) == 127
+    assert np.abs(q.astype(np.float32) / scale - emb).max() <= 0.5 / scale + 1e-6
+
+
+def test_export_writes_int8_files(tmp_path):
+    import numpy as np
+
+    emb = np.random.default_rng(1).normal(size=(5, 384)).astype(np.float32)
+    manifest = export_for_worker.export(_chunks(5), tmp_path, embeddings=emb)
+    raw = (tmp_path / "emb-int8.bin").read_bytes()
+    assert len(raw) == 5 * 384 == manifest["emb_bytes"]
+    meta = json.loads((tmp_path / "ids.json").read_text())
+    assert meta["n"] == 5 and meta["dim"] == 384 and meta["dtype"] == "int8"
+    assert meta["ids"][0] == "concepts/pods#000" and meta["scale"] == manifest["scale"]
+    assert manifest["emb_file"] == "emb-int8.bin" and manifest["ids_file"] == "ids.json"

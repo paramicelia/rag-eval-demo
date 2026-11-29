@@ -43,10 +43,11 @@ def create_app(pipeline: Any = None, limiter: RateLimiter | None = None) -> Fast
             from .llm import LLMClient
             from .pipeline import Pipeline
             from .retriever import Retriever
+            from .tracing import build_tracer
 
             retriever = Retriever()
             retriever.warmup()
-            state["pipeline"] = Pipeline(retriever, LLMClient())
+            state["pipeline"] = Pipeline(retriever, LLMClient(), tracer=build_tracer())
         return state["pipeline"]
 
     @app.get("/health")

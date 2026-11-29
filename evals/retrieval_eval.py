@@ -64,14 +64,16 @@ def main() -> None:
     ap.add_argument("--modes", nargs="*", default=list(RETRIEVAL_MODES))
     ap.add_argument("--questions", default=None)
     ap.add_argument("--min-recall-at-5", type=float, default=None, help="exit 1 if the last mode is below this")
+    ap.add_argument("--no-save", action="store_true", help="do not write evals/results/retrieval_<split>.json")
     args = ap.parse_args()
 
     questions = load_questions(Path(args.questions) if args.questions else None, args.split, "in_domain")
     retriever = Retriever()
     results = [retrieval_metrics(retriever, questions, mode) for mode in args.modes]
-    out_dir = HERE / "results"
-    out_dir.mkdir(exist_ok=True)
-    (out_dir / f"retrieval_{args.split}.json").write_text(json.dumps(results, indent=2))
+    if not args.no_save:
+        out_dir = HERE / "results"
+        out_dir.mkdir(exist_ok=True)
+        (out_dir / f"retrieval_{args.split}.json").write_text(json.dumps(results, indent=2))
 
     cols = ["mode", "n", "recall@1", "recall@5", "recall@10", "mrr@10", "doc_recall@5"]
     cols += ["latency_ms_p50", "latency_ms_p95"]

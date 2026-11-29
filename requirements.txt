@@ -9,3 +9,6 @@ httpx==0.29.0
 pydantic==2.14.4
 python-dotenv==1.2.4
 pyyaml==6.0.4
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2

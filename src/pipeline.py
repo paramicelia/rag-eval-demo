@@ -21,6 +21,7 @@ from typing import Any
 from .config import settings
 from .llm import LLMError, LLMResult, estimate_cost_usd
 from .retriever import Hit
+from .tracing import trace_content_enabled
 
 COST_LABEL = "estimated at Cloudflare Workers AI list price; the demo itself runs on a flat subscription"
 
@@ -73,6 +74,23 @@ def format_context(hits: list[Hit], max_words: int = 260) -> str:
     return "\n\n".join(parts)
 
 
+class _NullSpan:
+    def set(self, **attrs: Any) -> None:
+        pass
+
+
+_NULL_SPAN = _NullSpan()
+
+
+def _llm_attrs(span: Any, res: LLMResult) -> None:
+    span.set(**{
+        "llm.model": res.model,
+        "llm.prompt_tokens": res.prompt_tokens,
+        "llm.completion_tokens": res.completion_tokens,
+        "llm.cost_usd_est": round(estimate_cost_usd(res.model, res.prompt_tokens, res.completion_tokens), 8),
+    })
+
+
 class Pipeline:
     def __init__(self, retriever: Any, llm: Any, config: PipelineConfig | None = None, tracer: Any = None) -> None:
         self.retriever = retriever
@@ -84,16 +102,28 @@ class Pipeline:
     def _layer(self, name: str, timings: dict):
         t0 = time.perf_counter()
         span_cm = self.tracer.span(name) if self.tracer is not None else None
-        if span_cm is not None:
-            span_cm.__enter__()
+        handle = span_cm.__enter__() if span_cm is not None else _NULL_SPAN
         try:
-            yield
+            yield handle
         finally:
             timings[name] = round((time.perf_counter() - t0) * 1000, 1)
             if span_cm is not None:
                 span_cm.__exit__(None, None, None)
 
     def ask(self, question: str, retrieval_mode: str | None = None) -> dict:
+        if self.tracer is None:
+            return self._ask(question, retrieval_mode, _NULL_SPAN)
+        with self.tracer.span("rag.ask") as root:
+            if trace_content_enabled():
+                root.set(**{"rag.question": question})
+            out = self._ask(question, retrieval_mode, root)
+            root.set(**{"rag.decision": out["decision"], "rag.reason": out["reason"],
+                        "rag.confidence": out["confidence"]})
+            if trace_content_enabled():
+                root.set(**{"rag.answer": out["answer"]})
+            return out
+
+    def _ask(self, question: str, retrieval_mode: str | None, root: Any) -> dict:
         cfg = replace(self.config, retrieval_mode=retrieval_mode) if retrieval_mode else self.config
         t_start = time.perf_counter()
         timings: dict[str, float] = {}
@@ -143,17 +173,20 @@ class Pipeline:
         try:
             # 1. out-of-domain -------------------------------------------------------
             if cfg.check_ood:
-                with self._layer("ood", timings):
+                with self._layer("ood", timings) as sp:
                     verdict, res = self.llm.chat_json(
                         cfg.generator_model, OOD_SYSTEM, f"Question: {question}", max_tokens=600, json_mode=True
                     )
                     record("ood", res)
+                    _llm_attrs(sp, res)
                 if verdict.get("in_domain") is False:
                     return finish("refuse", "out_of_domain")
 
             # 2. retrieval + gate ----------------------------------------------------
-            with self._layer("retrieval", timings):
+            with self._layer("retrieval", timings) as sp:
                 rr = self.retriever.search(question, mode=cfg.retrieval_mode, k=cfg.top_k)
+                sp.set(**{"retrieval.mode": rr.mode, "retrieval.gate_score": round(rr.gate_score, 4),
+                          "retrieval.gate_threshold": rr.gate_threshold, "retrieval.n_hits": len(rr.hits)})
             for name, ms in rr.timings_ms.items():
                 timings[f"retrieval.{name}"] = ms
             hits: list[Hit] = rr.hits
@@ -168,7 +201,7 @@ class Pipeline:
 
             # 3. generation with citations -------------------------------------------
             context = format_context(hits, cfg.max_passage_words)
-            with self._layer("generation", timings):
+            with self._layer("generation", timings) as sp:
                 gen, res = self.llm.chat_json(
                     cfg.generator_model,
                     GEN_SYSTEM,
@@ -177,6 +210,7 @@ class Pipeline:
                     json_mode=True,
                 )
                 record("generation", res)
+                _llm_attrs(sp, res)
             answer = str(gen.get("answer") or "").strip()
             if gen.get("answerable") is False or not answer:
                 return finish("not_in_docs", "model_abstained")
@@ -200,7 +234,7 @@ class Pipeline:
 
             # 4. grounding check (judge model != generator model) --------------------
             if cfg.check_grounding:
-                with self._layer("grounding", timings):
+                with self._layer("grounding", timings) as sp:
                     g, res = self.llm.chat_json(
                         cfg.judge_model,
                         GROUNDING_SYSTEM,
@@ -209,6 +243,7 @@ class Pipeline:
                         json_mode=True,
                     )
                     record("grounding", res)
+                    _llm_attrs(sp, res)
                 verdict_g = str(g.get("verdict") or "").lower()
                 out["grounding"] = {"verdict": verdict_g, "unsupported_claims": g.get("unsupported_claims") or []}
                 if verdict_g != "grounded":

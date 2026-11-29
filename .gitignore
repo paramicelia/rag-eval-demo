@@ -21,3 +21,5 @@ PROGRESS.md
 # smoke-run outputs of the eval runner
 evals/results/*__smoke.json
 evals/results/*__smoke.jsonl
+# node
+node_modules/

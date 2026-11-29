@@ -157,6 +157,28 @@ def build(split: str = "test") -> str:
                          _frac(t["unanswerable_stopped_at_tuned"], t["n_unanswerable"])])
         parts.append(_table(cols, rows))
 
+    int8 = _load(RESULTS / "retrieval_int8_test.json")
+    if int8:
+        parts += ["", "## int8 quantization of the corpus vectors (live Worker)", ""]
+        parts.append(
+            f"The Worker stores the corpus embeddings as int8 with one global scale ({int8['scale']:.4f}) and scores "
+            f"dot(query, row_int8) / scale. Test split, {int8['n']} in-domain questions, chunk level; the only "
+            "difference between the arms is the corpus vectors."
+        )
+        parts.append("")
+        cols = ["mode", "arm", "recall@1", "recall@5", "recall@10", "mrr@10"]
+        rows = []
+        for mode, e in int8["modes"].items():
+            for arm in ("float32", "int8", "delta"):
+                rows.append([mode, arm] + [f"{e[arm][c]:+.4f}" if arm == "delta" else e[arm][c] for c in cols[2:]])
+        parts.append(_table(cols, rows))
+        ov = int8["modes"].get("dense", {}).get("overlap")
+        if ov:
+            parts += ["", f"Dense retrieval, float32 vs int8: mean top-10 overlap {ov['mean_top10_overlap']:.4f}, "
+                      f"mean top-30 overlap {ov['mean_top30_overlap']:.4f}, max absolute score difference over "
+                      f"the top 30 {ov['max_abs_score_diff_top30']}."]
+        parts += ["", int8["caveat"]]
+
     parts += ["", "## Cost assumptions", ""]
     parts.append(
         f"Cost is **estimated at {PRICE_SOURCE}**, USD per 1M tokens (input / output): "

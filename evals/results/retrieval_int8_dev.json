@@ -1,0 +1,73 @@
+{
+  "split": "dev",
+  "n": 198,
+  "scale": 257.20979960704614,
+  "caveat": "Queries are embedded by the local sentence-transformers model in both arms; the live Worker embeds queries with Workers AI bge-small (pooling cls), which is not compared here.",
+  "modes": {
+    "dense": {
+      "float32": {
+        "recall@1": 0.6263,
+        "recall@5": 0.904,
+        "recall@10": 0.9495,
+        "mrr@10": 0.74
+      },
+      "int8": {
+        "recall@1": 0.6263,
+        "recall@5": 0.899,
+        "recall@10": 0.9545,
+        "mrr@10": 0.74
+      },
+      "delta": {
+        "recall@1": 0.0,
+        "recall@5": -0.005,
+        "recall@10": 0.005,
+        "mrr@10": 0.0
+      },
+      "overlap": {
+        "mean_top10_overlap": 0.9758,
+        "mean_top30_overlap": 0.9791,
+        "max_abs_score_diff_top30": 0.004392
+      }
+    },
+    "hybrid": {
+      "float32": {
+        "recall@1": 0.7778,
+        "recall@5": 0.9495,
+        "recall@10": 0.9798,
+        "mrr@10": 0.8533
+      },
+      "int8": {
+        "recall@1": 0.7677,
+        "recall@5": 0.9495,
+        "recall@10": 0.9747,
+        "mrr@10": 0.8477
+      },
+      "delta": {
+        "recall@1": -0.0101,
+        "recall@5": 0.0,
+        "recall@10": -0.0051,
+        "mrr@10": -0.0056
+      }
+    },
+    "hybrid_rerank": {
+      "float32": {
+        "recall@1": 0.803,
+        "recall@5": 0.9596,
+        "recall@10": 0.9798,
+        "mrr@10": 0.8687
+      },
+      "int8": {
+        "recall@1": 0.803,
+        "recall@5": 0.9596,
+        "recall@10": 0.9798,
+        "mrr@10": 0.8687
+      },
+      "delta": {
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0
+      }
+    }
+  }
+}

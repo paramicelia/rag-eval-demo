@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install dependencies (CPU-only torch first to keep the install small)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check src tests evals scripts
+      - name: "Unit tests (fakes only, no network, no model download)"
+        run: pytest -q
+      - name: Cache Hugging Face models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-bge-small-en-v1.5-v1
+      # Release gate. Retrieval-only: no LLM and no secrets. It indexes a small committed fixture
+      # (evals/fixtures/smoke) with the real embedding model (BAAI/bge-small-en-v1.5, ~130 MB,
+      # downloaded once and cached above) and fails the build if hybrid recall@5 drops below 0.90.
+      # The full LLM-based eval is run manually (`make eval`), not in CI.
+      - name: Retrieval smoke gate
+        run: |
+          IDX="$RUNNER_TEMP/smoke-index"
+          mkdir -p "$IDX"
+          PROCESSED_DIR=evals/fixtures/smoke INDEX_DIR="$IDX" python -m src.index
+          INDEX_DIR="$IDX" python -m evals.retrieval_eval --split all \
+            --questions evals/fixtures/smoke/questions.jsonl \
+            --modes bm25 dense hybrid --no-save --min-recall-at-5 0.90
+
+  worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Committed bundle is up to date
+        run: git diff --exit-code dist-worker.js

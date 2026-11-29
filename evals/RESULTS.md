@@ -75,6 +75,26 @@ Rule: the largest threshold that still lets 100% of the in-domain dev questions 
 | hybrid | `GATE_MIN_DENSE` | 0.74 | 0.0% (0/198) | 100.0% (12/12) | 81.8% (9/11) |
 | hybrid_rerank | `GATE_MIN_RERANK` | 0.52 | 0.0% (0/198) | 100.0% (12/12) | 27.3% (3/11) |
 
+## int8 quantization of the corpus vectors (live Worker)
+
+The Worker stores the corpus embeddings as int8 with one global scale (257.2098) and scores dot(query, row_int8) / scale. Test split, 97 in-domain questions, chunk level; the only difference between the arms is the corpus vectors.
+
+| mode | arm | recall@1 | recall@5 | recall@10 | mrr@10 |
+|---|---|---|---|---|---|
+| dense | float32 | 0.7216 | 0.9485 | 0.9794 | 0.8225 |
+| dense | int8 | 0.7216 | 0.9588 | 0.9794 | 0.8254 |
+| dense | delta | +0.0000 | +0.0103 | +0.0000 | +0.0029 |
+| hybrid | float32 | 0.8041 | 0.9588 | 0.9588 | 0.872 |
+| hybrid | int8 | 0.8041 | 0.9588 | 0.9588 | 0.8711 |
+| hybrid | delta | +0.0000 | +0.0000 | +0.0000 | -0.0009 |
+| hybrid_rerank | float32 | 0.8763 | 0.9691 | 0.9794 | 0.916 |
+| hybrid_rerank | int8 | 0.8763 | 0.9794 | 0.9897 | 0.9194 |
+| hybrid_rerank | delta | +0.0000 | +0.0103 | +0.0103 | +0.0034 |
+
+Dense retrieval, float32 vs int8: mean top-10 overlap 0.9722, mean top-30 overlap 0.9770, max absolute score difference over the top 30 0.004242.
+
+Queries are embedded by the local sentence-transformers model in both arms; the live Worker embeds queries with Workers AI bge-small (pooling cls), which is not compared here.
+
 ## Cost assumptions
 
 Cost is **estimated at Cloudflare Workers AI list price (checked 2026-11-29)**, USD per 1M tokens (input / output): `openai/gpt-oss-20b` 0.2 / 0.3; `openai/gpt-oss-120b` 0.35 / 0.75; `meta-llama/llama-3.3-70b-instruct` 0.293 / 2.253. It covers the pipeline's LLM calls (out-of-domain check, generation, grounding judge), not the eval-only correctness judge and not embedding / reranking. The eval itself ran on a flat-rate subscription endpoint, so no per-call money was spent.

@@ -1,4 +1,4 @@
-.PHONY: setup data ingest index test lint ask serve evalset retrieval-eval tune-gates eval report
+.PHONY: smoke-gate setup data ingest index test lint ask serve evalset retrieval-eval tune-gates eval report
 
 PY := .venv/bin/python
 
@@ -19,7 +19,13 @@ test:
 	$(PY) -m pytest -q
 
 lint:
-	$(PY) -m ruff check src tests evals
+	$(PY) -m ruff check src tests evals scripts
+
+# CI release gate: retrieval-only smoke eval on the committed fixture, no LLM and no secrets
+smoke-gate:
+	IDX=$$(mktemp -d) && PROCESSED_DIR=evals/fixtures/smoke INDEX_DIR=$$IDX $(PY) -m src.index && \
+	INDEX_DIR=$$IDX $(PY) -m evals.retrieval_eval --split all --questions evals/fixtures/smoke/questions.jsonl \
+	  --modes bm25 dense hybrid --no-save --min-recall-at-5 0.90
 
 # usage: make ask Q="What is a Pod?"
 ask:

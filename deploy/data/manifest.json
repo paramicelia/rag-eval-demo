@@ -1,0 +1,11 @@
+{
+  "n_chunks": 6807,
+  "n_parts": 69,
+  "part_size": 100,
+  "corpus_commit": "38552b318453cbf9e282f36262a6f163bb7a8017",
+  "license": "CC BY 4.0 (The Kubernetes Authors)",
+  "emb_file": "emb-int8.bin",
+  "ids_file": "ids.json",
+  "emb_bytes": 2613888,
+  "scale": 257.20979960704614
+}
