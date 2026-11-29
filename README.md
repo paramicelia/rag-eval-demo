@@ -196,8 +196,8 @@ A layer is missing from a response when an earlier layer stopped the question.
 | `grounding` | 92 | 2460 | 11287 | 38724 |
 | `total` | 108 | 6438 | 14634 | 42871 |
 
-- Percentiles in this repository are nearest-rank values (no interpolation), so p50 of an even count is the
-  upper of the two middle values.
+- p50 and p95 in this table and in the end-to-end latency rows come from `_quantile` in `evals/run_eval.py`:
+  the value at sorted index int(q * n), no interpolation, so p50 of an even count is the upper middle value.
 - The three LLM calls dominate. Retrieval is under one second at the median, and more than half of that is
   the Workers AI reranker call. The tail comes from the LLM endpoint: the slowest request spent 38.7 s in
   the grounding judge.
@@ -398,8 +398,8 @@ The span structure is also covered by unit tests with an in-memory exporter.
 
 - `python` job (3.12): `ruff`, `pytest` (fakes only), then the **retrieval smoke gate**: it indexes a
   committed fixture (447 chunks from 50 pages, 20 fixed questions) with the real embedding model and fails
-  the build if hybrid recall@5 is below 0.90 (`make smoke-gate` on a laptop gives 1.00; CI recomputes it on
-  every run). No LLM and no secrets.
+  the build if hybrid recall@5 is below 0.90 (`make smoke-gate` on a laptop gives 1.00, a local figure that
+  is not stored in the repository; CI recomputes it on every run). No LLM and no secrets.
 - `worker` job (Node 24): 37 Worker unit and handler tests, bundle build, and a byte-for-byte check that the
   committed `dist-worker.js` (the file that is uploaded to Cloudflare) matches the source.
 
