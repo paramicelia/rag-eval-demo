@@ -210,3 +210,41 @@ test("admin endpoints need the bearer token; schema, ingest and embed work with 
   const disabled = setup({ ADMIN_TOKEN: "" });
   assert.equal((await call(disabled, "/admin/schema", { method: "POST", headers: auth })).status, 503);
 });
+
+test("a vector download that never finishes times out with 503; the next request starts a fresh load", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // fresh module instance = fresh isolate state (no vectors cached by the earlier tests)
+  const fresh = (await import("../src/index.ts?isolate=timeout")).default as typeof worker;
+  const fake = setup({ RATE_PER_IP_PER_HOUR: "50" });
+  const inner = globalThis.fetch;
+  let stall = true;
+  let binFetches = 0;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).endsWith("/emb-int8.bin")) {
+      binFetches++;
+      if (stall) return new Promise<Response>(() => {});
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+  const send = () => {
+    const req = new Request("https://demo.test/ask", { ...askBody("What is a Pod?"), headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.7" } });
+    // deno-lint-ignore no-explicit-any
+    return fresh.fetch(req, fake.env as any, ctx);
+  };
+  const logs = captureLogs();
+  try {
+    const pending = send();
+    for (let i = 0; i < 200; i++) await new Promise((resolve) => setImmediate(resolve)); // reach the stalled load
+    t.mock.timers.tick(10_000);
+    const res = await pending;
+    assert.equal(res.status, 503);
+    assert.match(logs.lines.join("\n"), /corpus vectors load timed out/);
+    stall = false;
+    const ok = await send();
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json() as { decision: string }).decision, "answer");
+    assert.equal(binFetches, 2, "the stalled promise was dropped and a new download was started");
+  } finally {
+    logs.restore();
+  }
+});
