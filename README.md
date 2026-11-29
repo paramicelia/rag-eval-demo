@@ -130,12 +130,12 @@ What these numbers say:
   also runs the out-of-domain check and stops 22 in-domain questions there (the 20b model stops 4); it
   abstains on 15 more at generation. When it does answer it is fine (93.2% correct of answered). The
   out-of-domain prompt is an untuned default, so this is a prompt problem found by the eval, not a
-  statement about the model. It is also the reason the demo runs the 20b model.
+  statement about the model.
 - **The live Worker lands on the same headline counts as the local `hybrid_rerank__gpt-oss-20b` config**
   (91 answered, 88 correct, 11 of 11 no-answer questions not answered) with a different reranker, BM25
   engine and gate. The two runs are not identical question by question: comparing the two `.jsonl` result
   files, the final decision is the same for 104 of 108 questions (93 of 97 in-domain); each stack answers
-  two in-domain questions that the other one refuses. With one run per stack and non-deterministic LLM
+  two in-domain questions that the other one does not answer. With one run per stack and non-deterministic LLM
   output, part of that difference is run-to-run noise.
 
 How to read the **live Worker** column:
@@ -196,6 +196,8 @@ A layer is missing from a response when an earlier layer stopped the question.
 | `grounding` | 92 | 2460 | 11287 | 38724 |
 | `total` | 108 | 6438 | 14634 | 42871 |
 
+- Percentiles in this repository are nearest-rank values (no interpolation), so p50 of an even count is the
+  upper of the two middle values.
 - The three LLM calls dominate. Retrieval is under one second at the median, and more than half of that is
   the Workers AI reranker call. The tail comes from the LLM endpoint: the slowest request spent 38.7 s in
   the grounding judge.
@@ -206,7 +208,8 @@ A layer is missing from a response when an earlier layer stopped the question.
 ### int8 scan benchmark
 
 `cd deploy/cloudflare && npm run bench`: 300 random queries against the real `deploy/data/emb-int8.bin`
-(6,807 x 384), dot products plus top-30 selection, Node v24.19.0 on an Apple M5 Pro:
+(6,807 x 384), dot products plus top-30 selection. The numbers are from one local run on 2026-11-29
+(Node v24.19.0, Apple M5 Pro); the output is not stored in the repository, re-run the command to reproduce:
 
 | | ms |
 |---|---|
@@ -337,7 +340,7 @@ Cloudflare docs for [Workers](https://developers.cloudflare.com/workers/platform
 [Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) and
 [D1](https://developers.cloudflare.com/d1/platform/limits/). Per answered question the Worker makes 2
 Workers AI calls (embedding, rerank of up to 30 candidates), a handful of D1 statements (rate-limit upsert,
-FTS5 query, chunk fetch) and 3 LLM calls.
+FTS5 query, chunk fetch) and 3 LLM calls (more when a call is retried).
 
 The public endpoint is rate limited in D1, which also caps what the demo can consume per day:
 
@@ -372,9 +375,9 @@ The public endpoint is rate limited in D1, which also caps what the demo can con
 - **Verified with Arize Phoenix.** A local Phoenix instance received the spans of a `python -m src.cli` run;
   the screenshot above shows that trace: `rag.ask` (10 s) with `ood`, `retrieval`, `generation` and
   `grounding` under it, and the `generation` span with `llm.model`, `llm.prompt_tokens`,
-  `llm.completion_tokens` and `llm.cost_usd_est`. Phoenix shows the span kind as "unknown" and a total cost
-  of $0 because the spans carry this project's own attribute names, not the conventions Phoenix reads for
-  its LLM views. Phoenix is not a dependency of this repository.
+  `llm.completion_tokens` and `llm.cost_usd_est`. The spans carry this project's own attribute names;
+  Phoenix lists the span kind as "unknown" and a total cost of $0 for them. Phoenix is not a dependency of
+  this repository.
 - **Langfuse: implemented, not exercised.** With `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and
   `LANGFUSE_HOST` set, the Python pipeline also exports to Langfuse's OTLP endpoint and the Worker posts a
   trace to Langfuse's ingestion API. Neither path has ever been run against a Langfuse instance (no account
@@ -395,12 +398,13 @@ The span structure is also covered by unit tests with an in-memory exporter.
 
 - `python` job (3.12): `ruff`, `pytest` (fakes only), then the **retrieval smoke gate**: it indexes a
   committed fixture (447 chunks from 50 pages, 20 fixed questions) with the real embedding model and fails
-  the build if hybrid recall@5 is below 0.90 (measured on the fixture: 1.00). No LLM and no secrets.
+  the build if hybrid recall@5 is below 0.90 (`make smoke-gate` on a laptop gives 1.00; CI recomputes it on
+  every run). No LLM and no secrets.
 - `worker` job (Node 24): 37 Worker unit and handler tests, bundle build, and a byte-for-byte check that the
   committed `dist-worker.js` (the file that is uploaded to Cloudflare) matches the source.
 
 First run on GitHub: [run 46236901111](https://github.com/paramicelia/rag-eval-demo/actions/runs/46236901111),
-green for both jobs on commit `e27e944`. The badge at the top shows the state of the latest run.
+green on commit `e27e944`. The badge at the top shows the state of the latest run.
 
 What is a gate and what is not: the retrieval smoke gate blocks a merge that breaks retrieval on the
 fixture. The LLM-based evals (`make eval`, `evals.live_eval`) need an LLM endpoint and are run manually
