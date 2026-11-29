@@ -76,28 +76,39 @@ def _quantile(values: list[float], q: float) -> float | None:
     return round(s[min(len(s) - 1, int(q * len(s)))], 1)
 
 
+ERROR_REASONS = ("llm_error", "runner_error")
+
+
 def aggregate(rows: list[dict]) -> dict:
+    """Aggregate per-question rows. A question that ended in a pipeline error (LLM / runner failure) is
+    neither an answer nor a refusal: it lowers the in-domain answer rate, is reported in its own error
+    rate, and is left out of the refusal metrics (an outage must not look like perfect refusals)."""
     ind = [r for r in rows if r["type"] == "in_domain"]
     neg = [r for r in rows if r["type"] != "in_domain"]
+    neg_scored = [r for r in neg if r["reason"] not in ERROR_REASONS]
     answered = [r for r in ind if r["decision"] == "answer"]
+    ind_errors = [r for r in ind if r["reason"] in ERROR_REASONS]
+    judged = any(r["correctness"] for r in answered)  # False e.g. for live_eval --no-judge
     correct = [r for r in answered if r["correctness"] == "correct"]
     partial = [r for r in answered if r["correctness"] == "partially_correct"]
     grounded_checked = [r for r in ind if r["grounding_verdict"]]
-    timed = [r for r in rows if r["reason"] not in ("llm_error", "runner_error")]
+    timed = [r for r in rows if r["reason"] not in ERROR_REASONS]
     timed_answered = [r for r in timed if r["decision"] == "answer"]
     out = {
         "n_in_domain": len(ind),
         "n_no_answer_expected": len(neg),
+        "n_no_answer_scored": len(neg_scored),
         "retrieval_recall@5": _pct(sum(r["gold_rank"] is not None and r["gold_rank"] <= 5 for r in ind), len(ind)),
         "answer_rate_in_domain": _pct(len(answered), len(ind)),
-        "false_refusal_rate": _pct(len(ind) - len(answered), len(ind)),
-        "correct_of_answered": _pct(len(correct), len(answered)),
-        "correct_or_partial_of_answered": _pct(len(correct) + len(partial), len(answered)),
-        "correct_of_all_in_domain": _pct(len(correct), len(ind)),
+        "false_refusal_rate": _pct(len(ind) - len(answered) - len(ind_errors), len(ind)),
+        "error_rate_in_domain": _pct(len(ind_errors), len(ind)),
+        "correct_of_answered": _pct(len(correct), len(answered)) if judged else None,
+        "correct_or_partial_of_answered": _pct(len(correct) + len(partial), len(answered)) if judged else None,
+        "correct_of_all_in_domain": _pct(len(correct), len(ind)) if judged else None,
         "grounding_rate": _pct(
             sum(r["grounding_verdict"] == "grounded" for r in grounded_checked), len(grounded_checked)
         ),
-        "refusal_accuracy_no_answer": _pct(sum(r["decision"] != "answer" for r in neg), len(neg)),
+        "refusal_accuracy_no_answer": _pct(sum(r["decision"] != "answer" for r in neg_scored), len(neg_scored)),
         "llm_errors": sum(r["reason"] == "llm_error" for r in rows),
         "judge_errors": sum(r["correctness"] == "judge_error" for r in rows),
         "runner_errors": sum(r["reason"] == "runner_error" for r in rows),
@@ -112,7 +123,7 @@ def aggregate(rows: list[dict]) -> dict:
         "decision_reasons": {},
     }
     for kind in ("out_of_domain", "unanswerable"):
-        group = [r for r in neg if r["type"] == kind]
+        group = [r for r in neg_scored if r["type"] == kind]
         out[f"refusal_accuracy_{kind}"] = _pct(sum(r["decision"] != "answer" for r in group), len(group))
     for r in rows:
         key = f"{r['decision']}:{r['reason'] or '-'}"

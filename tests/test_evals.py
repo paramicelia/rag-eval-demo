@@ -96,6 +96,20 @@ def test_aggregate_metrics():
     assert m["decision_reasons"]["refuse:ungrounded"] == 1
 
 
+def test_aggregate_does_not_count_errors_as_refusals_and_handles_unjudged_rows():
+    rows = [
+        row(correctness=None),  # answered but never judged (live_eval --no-judge)
+        row(decision="refuse", reason="llm_error", correctness=None, grounding_verdict=None, gold_rank=None),
+        row(type="out_of_domain", decision="refuse", reason="runner_error", correctness=None, grounding_verdict=None),
+        row(type="out_of_domain", decision="answer", reason=None, correctness=None),
+    ]
+    m = aggregate(rows)
+    assert m["answer_rate_in_domain"] == 0.5 and m["false_refusal_rate"] == 0.0 and m["error_rate_in_domain"] == 0.5
+    assert m["correct_of_answered"] is None and m["correct_of_all_in_domain"] is None
+    assert m["n_no_answer_scored"] == 1 and m["refusal_accuracy_no_answer"] == 0.0
+    assert m["latency_n"] == 2
+
+
 def test_judge_model_is_never_the_generator():
     assert all(cfg["generator_model"] != JUDGE_MODEL for cfg in CONFIGS.values())
 

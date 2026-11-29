@@ -11,48 +11,48 @@ All numbers below are computed on the held-out **test** split and are produced b
 
 ## End-to-end pipeline (test split)
 
-| metric | `dense__gpt-oss-20b` |
-|---|---|
-| in-domain questions (n) | 97 |
-| no-answer questions (n) | 11 |
-| gold passage in the 5 passages given to the generator (stopped before retrieval = miss) | 90.7% (88/97) |
-| answered (in-domain) | 87.6% (85/97) |
-| false refusal rate (in-domain) | 12.4% (12/97) |
-| correct, of answered | 95.3% |
-| correct or partially correct, of answered | 98.8% |
-| correct, of all in-domain | 83.5% (81/97) |
-| grounding rate (judge says fully grounded) | 98.8% |
-| refusal accuracy, all no-answer | 100.0% (11/11) |
-| refusal accuracy, out-of-domain | 100.0% |
-| refusal accuracy, unanswerable | 100.0% |
-| latency p50 / p95, all questions (s) | 6.5 / 16.9 |
-| latency p50 / p95, answered (s) | 7.0 / 20.2 |
-| mean prompt / completion tokens per question | 2382 / 344 |
-| mean est. cost per question (USD, list price) | $0.000697 |
-| LLM / judge / runner errors | 1 / 0 / 0 |
+| metric | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` |
+|---|---|---|
+| in-domain questions (n) | 97 | 97 |
+| no-answer questions (n) | 11 | 11 |
+| gold passage in the 5 passages given to the generator (stopped before retrieval = miss) | 90.7% (88/97) | 92.8% (90/97) |
+| answered (in-domain) | 87.6% (85/97) | 92.8% (90/97) |
+| false refusal rate (in-domain) | 12.4% (12/97) | 7.2% (7/97) |
+| correct, of answered | 95.3% | 96.7% |
+| correct or partially correct, of answered | 98.8% | 100.0% |
+| correct, of all in-domain | 83.5% (81/97) | 89.7% (87/97) |
+| grounding rate (judge says fully grounded) | 98.8% | 100.0% |
+| refusal accuracy, all no-answer | 100.0% (11/11) | 100.0% (11/11) |
+| refusal accuracy, out-of-domain | 100.0% | 100.0% |
+| refusal accuracy, unanswerable | 100.0% | 100.0% |
+| latency p50 / p95, all questions (s) | 6.5 / 16.9 | 5.7 / 9.6 |
+| latency p50 / p95, answered (s) | 7.0 / 20.2 | 6.0 / 9.9 |
+| mean prompt / completion tokens per question | 2382 / 344 | 2526 / 349 |
+| mean est. cost per question (USD, list price) | $0.000697 | $0.000737 |
+| LLM / judge / runner errors | 1 / 0 / 0 | 1 / 0 / 0 |
 
 Final decision and reason per question (count):
 
-| decision:reason | `dense__gpt-oss-20b` |
-|---|---|
-| answer:- | 85 |
-| not_in_docs:low_retrieval | 3 |
-| not_in_docs:model_abstained | 8 |
-| refuse:llm_error | 1 |
-| refuse:out_of_domain | 10 |
-| refuse:ungrounded | 1 |
+| decision:reason | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` |
+|---|---|---|
+| answer:- | 85 | 90 |
+| not_in_docs:low_retrieval | 3 | 0 |
+| not_in_docs:model_abstained | 8 | 7 |
+| refuse:llm_error | 1 | 1 |
+| refuse:out_of_domain | 10 | 10 |
+| refuse:ungrounded | 1 | 0 |
 
 In-domain questions that were NOT answered, by the layer that stopped them (count):
 
-| stopped by | `dense__gpt-oss-20b` |
-|---|---|
-| llm_error | 1 |
-| low_retrieval | 2 |
-| model_abstained | 4 |
-| out_of_domain | 4 |
-| ungrounded | 1 |
+| stopped by | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` |
+|---|---|---|
+| llm_error | 1 | 1 |
+| low_retrieval | 2 | 0 |
+| model_abstained | 4 | 2 |
+| out_of_domain | 4 | 4 |
+| ungrounded | 1 | 0 |
 
-Configs defined but not run on this split: `hybrid__gpt-oss-20b`, `hybrid_rerank__gpt-oss-20b`, `hybrid_rerank__gpt-oss-120b`.
+Configs defined but not run on this split: `hybrid__gpt-oss-20b`, `hybrid_rerank__gpt-oss-120b`.
 
 ## Retrieval only (test split, chunk level, no LLM)
 

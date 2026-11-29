@@ -29,6 +29,8 @@ SETTING = {"dense": "gate_min_dense", "hybrid": "gate_min_dense", "bm25": "gate_
 
 def pick_threshold(in_domain_scores: list[float], keep: float, decimals: int) -> float:
     """Largest threshold (rounded down) that at least `keep` of the in-domain scores still pass."""
+    if not 0 < keep <= 1:
+        raise ValueError("keep must be in (0, 1]")
     s = sorted(in_domain_scores)
     n_may_fail = math.floor(len(s) * (1 - keep) + 1e-9)
     factor = 10 ** decimals

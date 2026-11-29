@@ -98,6 +98,7 @@ def run_live(
     judge: LLMClient | None,
     delay_s: float = 1.0,
     sleep: Callable[[float], None] = time.sleep,
+    on_row: Callable[[dict], None] | None = None,
 ) -> list[dict]:
     rows = []
     for n, q in enumerate(questions):
@@ -108,6 +109,8 @@ def run_live(
             verdict = judge_correctness(judge, q["question"], q["reference_answer"], row["answer"])
             row["correctness"] = verdict["verdict"]
         rows.append(row)
+        if on_row is not None:  # lets the caller persist each row as soon as it exists
+            on_row(row)
     return rows
 
 
@@ -125,15 +128,17 @@ def main() -> None:
     if args.limit:
         questions = questions[: args.limit]
     judge = None if args.no_judge else LLMClient()
-    with httpx.Client(timeout=args.timeout) as client:
-        rows = run_live(questions, client, args.base_url, judge, delay_s=args.delay)
-
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
     name = f"live__{args.split}"
-    with (out_dir / f"{name}.jsonl").open("w", encoding="utf-8") as f:
-        for row in rows:
+    # rows are written one by one: an interrupted, rate-limited run keeps what it already has
+    with (out_dir / f"{name}.jsonl").open("w", encoding="utf-8") as f, httpx.Client(timeout=args.timeout) as client:
+
+        def write_row(row: dict) -> None:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+
+        rows = run_live(questions, client, args.base_url, judge, delay_s=args.delay, on_row=write_row)
     summary = {
         "config": "live", "base_url": args.base_url, "split": args.split, "limit": args.limit,
         "judge_model": None if args.no_judge else JUDGE_MODEL, "latency": "client-side round trip",

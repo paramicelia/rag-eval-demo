@@ -164,6 +164,7 @@ class LLMClient:
     def chat_json(self, model: str, system: str, user: str, **kw) -> tuple[dict[str, Any], LLMResult]:
         """Chat + JSON parsing. An unparseable completion is never left in the cache: it is evicted and
         the call is retried once without the cache, so a bad response cannot be replayed on re-runs."""
+        kw.pop("fresh", None)
         res = self.chat(model, system, user, **kw)
         try:
             return parse_json(res.text), res
@@ -177,5 +178,4 @@ class LLMClient:
             raise
 
     def _evict(self, model: str, system: str, user: str, **kw) -> None:
-        kw.pop("fresh", None)
         self._cache_path(self._payload(model, system, user, **kw)).unlink(missing_ok=True)

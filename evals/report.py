@@ -84,13 +84,15 @@ def build(split: str = "test") -> str:
             line("gold passage in the 5 passages given to the generator (stopped before retrieval = miss)",
                  lambda x: _frac(x["retrieval_recall@5"], x["n_in_domain"])),
             line("answered (in-domain)", lambda x: _frac(x["answer_rate_in_domain"], x["n_in_domain"])),
-            line("false refusal rate (in-domain)", lambda x: _frac(x["false_refusal_rate"], x["n_in_domain"])),
+            line("false refusal rate (in-domain, pipeline errors not counted)",
+                 lambda x: _frac(x["false_refusal_rate"], x["n_in_domain"])),
+            line("pipeline error rate (in-domain)", lambda x: _frac(x.get("error_rate_in_domain"), x["n_in_domain"])),
             line("correct, of answered", lambda x: _pct(x["correct_of_answered"])),
             line("correct or partially correct, of answered", lambda x: _pct(x["correct_or_partial_of_answered"])),
             line("correct, of all in-domain", lambda x: _frac(x["correct_of_all_in_domain"], x["n_in_domain"])),
             line("grounding rate (judge says fully grounded)", lambda x: _pct(x["grounding_rate"])),
             line("refusal accuracy, all no-answer",
-                 lambda x: _frac(x["refusal_accuracy_no_answer"], x["n_no_answer_expected"])),
+                 lambda x: _frac(x["refusal_accuracy_no_answer"], x.get("n_no_answer_scored", 0))),
             line("refusal accuracy, out-of-domain", lambda x: _pct(x.get("refusal_accuracy_out_of_domain"))),
             line("refusal accuracy, unanswerable", lambda x: _pct(x.get("refusal_accuracy_unanswerable"))),
             line("latency p50 / p95, all questions (s)",
@@ -141,7 +143,9 @@ def build(split: str = "test") -> str:
         parts += ["", "## Retrieval gate thresholds (tuned on dev only)", ""]
         parts.append(
             f"Rule: the largest threshold that still lets {100 * tuning['keep']:.0f}% of the in-domain dev "
-            "questions through. Shares below are dev questions stopped by the retrieval gate alone."
+            "questions through. Shares below are dev questions stopped by the retrieval gate alone. "
+            "With 100% the in-domain share is 0 by construction and there is no safety margin: the threshold "
+            "is the lowest in-domain dev score, so a test or real question just below it is stopped."
         )
         parts.append("")
         cols = ["mode", "setting", "threshold", "in-domain stopped", "out-of-domain stopped", "unanswerable stopped"]

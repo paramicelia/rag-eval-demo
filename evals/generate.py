@@ -201,6 +201,8 @@ def main() -> None:
             if abs(_chunk_no(o["chunk_id"]) - _chunk_no(c["chunk_id"])) == 1 and quote in _norm(o["text"])
         ]
         check = spot_checks.get(c["chunk_id"])
+        if check and check.get("question") != item["question"].strip():
+            check = None  # the question for this chunk changed since it was checked: the check is void
         items.append({
             "type": "in_domain",
             "question": item["question"].strip(),
