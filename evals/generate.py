@@ -109,7 +109,9 @@ def main() -> None:
     ap.add_argument("--generator", default="openai/gpt-oss-120b")
     ap.add_argument("--checker", default="meta-llama/llama-3.3-70b-instruct")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--out-dir", default=str(DATA_DIR))
     args = ap.parse_args()
+    out_dir = Path(args.out_dir)
 
     with (settings.index_dir / "chunks.jsonl").open(encoding="utf-8") as f:
         chunks = [json.loads(line) for line in f if line.strip()]
@@ -219,18 +221,18 @@ def main() -> None:
     stats["dev"] = sum(i["split"] == "dev" for i in items)
     stats["test"] = sum(i["split"] == "test" for i in items)
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with (DATA_DIR / "questions.jsonl").open("w", encoding="utf-8") as f:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with (out_dir / "questions.jsonl").open("w", encoding="utf-8") as f:
         for item in items:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
-    with (DATA_DIR / "rejected.jsonl").open("w", encoding="utf-8") as f:
+    with (out_dir / "rejected.jsonl").open("w", encoding="utf-8") as f:
         for item in rejected:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
     manifest = {
         "corpus_commit": CORPUS_COMMIT, "seed": args.seed, "test_fraction": args.test_fraction,
         "generator_model": args.generator, "checker_model": args.checker, "stages": stats,
     }
-    (DATA_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     print(json.dumps(manifest, indent=2))
 
 

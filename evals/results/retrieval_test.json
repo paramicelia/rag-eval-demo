@@ -1,0 +1,54 @@
+[
+  {
+    "mode": "dense",
+    "n": 69,
+    "recall@1": 0.6957,
+    "doc_recall@1": 0.7536,
+    "recall@5": 0.9275,
+    "doc_recall@5": 0.9565,
+    "recall@10": 0.9855,
+    "doc_recall@10": 1.0,
+    "mrr@10": 0.7877,
+    "latency_ms_p50": 12.5,
+    "latency_ms_p95": 16.9
+  },
+  {
+    "mode": "bm25",
+    "n": 69,
+    "recall@1": 0.7536,
+    "doc_recall@1": 0.8551,
+    "recall@5": 0.9855,
+    "doc_recall@5": 1.0,
+    "recall@10": 1.0,
+    "doc_recall@10": 1.0,
+    "mrr@10": 0.8536,
+    "latency_ms_p50": 0.3,
+    "latency_ms_p95": 0.5
+  },
+  {
+    "mode": "hybrid",
+    "n": 69,
+    "recall@1": 0.7681,
+    "doc_recall@1": 0.8116,
+    "recall@5": 1.0,
+    "doc_recall@5": 1.0,
+    "recall@10": 1.0,
+    "doc_recall@10": 1.0,
+    "mrr@10": 0.872,
+    "latency_ms_p50": 15.4,
+    "latency_ms_p95": 19.9
+  },
+  {
+    "mode": "hybrid_rerank",
+    "n": 69,
+    "recall@1": 0.8696,
+    "doc_recall@1": 0.913,
+    "recall@5": 0.9855,
+    "doc_recall@5": 0.9855,
+    "recall@10": 1.0,
+    "doc_recall@10": 1.0,
+    "mrr@10": 0.9145,
+    "latency_ms_p50": 112.8,
+    "latency_ms_p95": 125.6
+  }
+]
