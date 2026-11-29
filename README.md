@@ -1,10 +1,301 @@
 # rag-eval-demo
 
-Retrieval-augmented QA over the Kubernetes documentation (CC BY 4.0) with guardrail layers
-(out-of-domain check, retrieval gate, cited generation, grounding judge, confidence gate) and an eval suite
-of 329 questions (295 in-domain, 34 out-of-domain / unanswerable) with a fixed held-out test split.
+[![CI](https://github.com/paramicelia/rag-eval-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/paramicelia/rag-eval-demo/actions/workflows/ci.yml)
 
-**Status: work in progress.** Current eval numbers (held-out test split, real runs): [evals/RESULTS.md](evals/RESULTS.md).
-Live demo, CI release gate and tracing are being added.
+Question answering over the Kubernetes documentation with **hybrid retrieval, reranking, guardrail layers
+and a measured eval suite**. The point of the repository is not the chatbot, it is the evidence around it:
+a 329-question eval set with a held-out test split, real numbers for three configurations, a CI release
+gate, per-layer tracing, and a public deployment on the Cloudflare Workers free plan.
 
-Corpus license and attribution: [DATA_LICENSE.md](DATA_LICENSE.md). Code: MIT. Author: Danilo Polishchuk.
+**Live demo:** https://rag-eval-demo.paramicelia-rag.workers.dev (public, rate limited, 300 questions per day in total)
+
+Everything the demo is *not* is listed under [Limitations](#limitations). Read that section before
+trusting any number here.
+
+## What is in the box
+
+| Area | What it does |
+|---|---|
+| Corpus | Kubernetes docs (`content/en/docs`, CC BY 4.0) at a pinned commit: 745 pages, 6,807 chunks |
+| Retrieval | dense (`BAAI/bge-small-en-v1.5`), BM25, hybrid (reciprocal rank fusion), hybrid + cross-encoder rerank |
+| Guardrails | out-of-domain check, retrieval score gate, cited generation, grounding judge (different model), confidence gate |
+| Evals | 295 in-domain + 34 no-answer questions, dev / held-out test split, retrieval and end-to-end metrics, LLM calls cached on disk |
+| CI | ruff, unit tests with fakes, a retrieval smoke gate that fails the build below recall@5 0.90, Worker tests and bundle check |
+| Observability | OpenTelemetry span per pipeline layer (Python), one structured JSON log line per request (Worker), optional Langfuse |
+| Deployment | one Cloudflare Worker: Workers AI embeddings + reranker, D1 (FTS5) for BM25, brute-force int8 vector scan in the isolate |
+
+## Architecture
+
+Two stacks share the pipeline logic. The **local stack** is the one that was evaluated. The **live stack**
+is a port to the Cloudflare free plan and differs in three components (reranker, BM25 engine, query
+embedding runtime), so the eval numbers below are not measurements of the live demo.
+
+### Local eval stack (Python)
+
+```mermaid
+flowchart TD
+    Q[Question] --> OOD{"1. Out-of-domain check<br/>LLM classifier"}
+    OOD -- out of domain --> R1[refuse: out_of_domain]
+    OOD -- in domain --> RET["2. Retrieval<br/>dense top 30 (bge-small, numpy)<br/>+ BM25 top 30 (bm25s)<br/>RRF fusion, rerank (ms-marco-MiniLM-L-6-v2), top 5"]
+    RET --> GATE{"Retrieval gate<br/>best rerank score at least 0.52<br/>(tuned on dev)"}
+    GATE -- below --> R2[not_in_docs: low_retrieval]
+    GATE -- pass --> GEN["3. Generation with citations<br/>gpt-oss-20b, JSON output"]
+    GEN -- model abstains --> R3[not_in_docs: model_abstained]
+    GEN --> GR{"4. Grounding judge<br/>llama-3.3-70b"}
+    GR -- not fully grounded --> R4[refuse: ungrounded]
+    GR -- grounded --> CONF{"5. Confidence gate<br/>has citations, confidence at least 0.5"}
+    CONF -- fail --> R5[refuse: low_confidence]
+    CONF -- pass --> A[answer + citations + timings + token usage + cost estimate]
+```
+
+### Live stack (Cloudflare Worker, free plan)
+
+```mermaid
+flowchart TD
+    U[Browser UI at /] -->|POST /ask| W[Worker]
+    W --> RL{"Rate limit in D1<br/>per IP per hour, 300 per day globally"}
+    RL -- over --> E429[429 + Retry-After]
+    RL -- ok --> P["Same 5 layers as the Python pipeline<br/>(prompts and prices generated from the Python source)"]
+    P --> EMB["Workers AI<br/>@cf/baai/bge-small-en-v1.5 (pooling cls)"]
+    EMB --> SCAN["Brute-force scan in the isolate<br/>6,807 x 384 int8 vectors, top 30"]
+    P --> FTS["D1 FTS5 bm25(), top 30"]
+    SCAN --> RRF[RRF fusion]
+    FTS --> RRF
+    RRF --> RR["Workers AI<br/>@cf/baai/bge-reranker-base, top 5"]
+    RR --> LLM["OpenAI-compatible LLM endpoint<br/>gpt-oss-20b generator, llama-3.3-70b judge"]
+    LLM --> OUT["JSON: answer, citations, decision, per-layer timings, tokens, cost estimate"]
+    W -.-> LOG["One structured JSON log line per request<br/>(Workers Logs), optional Langfuse"]
+    GH["raw.githubusercontent.com<br/>deploy/data: emb-int8.bin, ids.json, chunks-NNN.jsonl"] -.->|once per isolate / at ingest| W
+```
+
+Why no vector database: 6,807 x 384 int8 values are 2.6 MB. A full scan costs about 1.7 ms of CPU
+(see [benchmark](#int8-scan-benchmark)), which is cheaper to operate than any index.
+
+## Eval results
+
+Copied from [evals/RESULTS.md](evals/RESULTS.md), which is generated by `python -m evals.report` from the
+result files in `evals/results/`. Held-out **test** split: 97 in-domain and 11 no-answer questions.
+
+### End to end (local stack)
+
+| metric | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` | `hybrid_rerank__gpt-oss-120b` |
+|---|---|---|---|
+| gold passage in the 5 passages given to the generator | 90.7% (88/97) | 92.8% (90/97) | 75.3% (73/97) |
+| answered (in-domain) | 88.7% (86/97) | 93.8% (91/97) | 60.8% (59/97) |
+| false refusal rate (in-domain) | 11.3% (11/97) | 6.2% (6/97) | 39.2% (38/97) |
+| correct, of answered (LLM judge) | 95.3% | 96.7% | 93.2% |
+| correct, of all in-domain | 84.5% (82/97) | 90.7% (88/97) | 56.7% (55/97) |
+| grounding rate (judge says fully grounded) | 98.9% | 100.0% | 98.3% |
+| refusal accuracy, all no-answer | 100.0% (11/11) | 100.0% (11/11) | 100.0% (11/11) |
+| latency p50 / p95, all questions (s) | 6.5 / 16.9 | 5.6 / 9.6 | 5.8 / 10.5 |
+| mean prompt / completion tokens per question | 2394 / 345 | 2532 / 349 | 1853 / 106 |
+| mean est. cost per question (USD, list price) | $0.000700 | $0.000739 | $0.000704 |
+| LLM / judge / runner errors | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Two things these numbers say:
+
+- Hybrid + rerank beats dense-only by about 6 points of end-to-end correctness with the same generator
+  (90.7% vs 84.5%). With 97 questions that is 6 questions; treat it as a direction, not a precise effect.
+- The larger generator is **worse** in this pipeline: `gpt-oss-120b` also runs the out-of-domain check and
+  refuses 22 in-domain questions as out of domain (the 20b model refuses 4). The out-of-domain prompt is an
+  untuned default, so this is a prompt problem found by the eval, not a statement about the model.
+
+### Retrieval only (test split, chunk level, no LLM)
+
+| mode | n | recall@1 | recall@5 | recall@10 | mrr@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|
+| dense | 97 | 0.7216 | 0.9485 | 0.9794 | 0.8225 | 14.0 | 19.5 |
+| bm25 | 97 | 0.7835 | 0.9175 | 0.9381 | 0.8445 | 0.3 | 0.5 |
+| hybrid | 97 | 0.8041 | 0.9588 | 0.9588 | 0.872 | 15.5 | 23.2 |
+| hybrid_rerank | 97 | 0.8763 | 0.9691 | 0.9794 | 0.916 | 117.2 | 141.1 |
+
+### Effect of int8 quantization (what the live Worker stores)
+
+Corpus vectors quantized to int8 with one global scale, queries unchanged. Same test split.
+
+| mode | arm | recall@1 | recall@5 | recall@10 | mrr@10 |
+|---|---|---|---|---|---|
+| dense | float32 | 0.7216 | 0.9485 | 0.9794 | 0.8225 |
+| dense | int8 | 0.7216 | 0.9588 | 0.9794 | 0.8254 |
+| hybrid | float32 | 0.8041 | 0.9588 | 0.9588 | 0.872 |
+| hybrid | int8 | 0.8041 | 0.9588 | 0.9588 | 0.8711 |
+| hybrid_rerank | float32 | 0.8763 | 0.9691 | 0.9794 | 0.916 |
+| hybrid_rerank | int8 | 0.8763 | 0.9794 | 0.9897 | 0.9194 |
+
+The differences are one question in either direction (0.0103 = 1 of 97): quantization is neutral for recall
+on this set. Dense top-10 overlap between float32 and int8 is 0.9722, the largest score difference in the
+top 30 is 0.0042. On the dev split (198 questions) the deltas are between -0.0101 and +0.0050
+(`evals/results/retrieval_int8_dev.json`). Queries were embedded by the local model in both arms; the
+Workers AI query embedding used live was not part of this comparison.
+
+### int8 scan benchmark
+
+`cd deploy/cloudflare && npm run bench`: 300 random queries against the real `deploy/data/emb-int8.bin`
+(6,807 x 384), dot products plus top-30 selection, Node v24.19.0 on an Apple M5 Pro:
+
+| | ms |
+|---|---|
+| scan p50 | 1.71 |
+| scan p95 | 1.80 |
+| scan max | 2.34 |
+| `ids.json` parse (once per isolate) | 0.37 |
+
+Node and the Workers runtime both use V8, but this is a laptop, not Cloudflare hardware. The number shows
+the scan is in the low milliseconds against the free plan's 10 ms CPU budget; it was not measured on
+Cloudflare.
+
+## How the evals work
+
+1. **Question generation** (`evals/generate.py`): 520 passages are sampled (one per document),
+   `gpt-oss-120b` writes a question, a reference answer and an evidence quote for each. Heuristics drop
+   quotes that are not in the passage, deictic wording and duplicates; a second model (`llama-3.3-70b`)
+   rejects questions that are not self-contained. 295 of 520 survive.
+2. **No-answer questions** (`evals/ood_questions.py`): 18 out-of-domain and 16 unanswerable questions
+   (invented Kubernetes features) that must not be answered.
+3. **Split**: seed 13, stratified by type, dev 221 / test 108 (32.8% held out). Thresholds are tuned on dev
+   only (`evals/tune_gates.py`); test is used for reporting.
+4. **Metrics**: recall@1/5/10 and MRR@10 for retrieval (`evals/retrieval_eval.py`); answer correctness by an
+   LLM judge against the reference answer (judge model is never the generator under test), grounding rate,
+   refusal accuracy, false refusal rate, latency and tokens (`evals/run_eval.py`).
+5. **Spot check**: 30 questions were read line by line by the AI coding agent that built the repository,
+   not by a human: 27 ok, 3 with an issue ([evals/REVIEW_NOTES.md](evals/REVIEW_NOTES.md)). The field in
+   the data is called `agent_spot_checked` for that reason.
+6. **Live eval** (`evals/live_eval.py --base-url <url>`): runs the same split against a deployed `/ask` and
+   computes the same metrics. With `LIVE_EVAL_TOKEN` set to the Worker's admin token the run is exempt from
+   the public rate limits. It has only been run against a mock transport in unit tests so far.
+
+## Run it locally
+
+Python 3.12+ (developed on 3.13, CI runs 3.12) and [uv](https://github.com/astral-sh/uv).
+
+```bash
+make setup            # venv + pinned dependencies
+make index            # fetch the docs at the pinned commit, chunk, embed, build BM25 (a few minutes)
+make test lint        # unit tests use fakes: no network, no model download
+make retrieval-eval   # retrieval metrics on the test split, no LLM needed
+make smoke-gate       # the CI release gate on the committed fixture
+
+cp .env.example .env  # set LLM_API_KEY and LLM_BASE_URL (any OpenAI-compatible endpoint)
+make ask Q="How does a liveness probe differ from a readiness probe?"
+make serve            # FastAPI: POST /ask, GET /health on port 7860
+make eval CONFIG=hybrid_rerank__gpt-oss-20b && make report
+```
+
+## Live deployment (Cloudflare Worker)
+
+Code: [deploy/cloudflare](deploy/cloudflare) (TypeScript, no runtime dependencies), bundled into the single
+ES module `deploy/cloudflare/dist-worker.js`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | single-page UI (inline HTML): answer, citations linking to kubernetes.io, decision badge, layer timings |
+| `GET /health` | ingested chunk count, models, gate thresholds, limits |
+| `POST /ask` | `{"question": "..."}` -> the same JSON shape as the Python pipeline |
+| `POST /admin/schema` | creates the D1 tables (`chunks`, FTS5 `chunks_fts`, `rate_limits`, `meta`) |
+| `POST /admin/ingest?part=N` | loads `deploy/data/chunks-NNN.jsonl` from this repository into D1, idempotent |
+| `POST /admin/embed` | debug: returns the Workers AI vector for a text, to compare with the local model |
+
+Admin endpoints need `Authorization: Bearer $ADMIN_TOKEN`. Bindings: `AI` (Workers AI) and `DB` (D1).
+Secrets: `LLM_API_KEY`, `LLM_BASE_URL`, `ADMIN_TOKEN`, optional `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`,
+`LANGFUSE_HOST`. See [wrangler.toml](deploy/cloudflare/wrangler.toml).
+
+```bash
+python scripts/export_for_worker.py           # deploy/data: 69 chunk parts, emb-int8.bin, ids.json
+python scripts/gen_worker_constants.py        # prompts and prices for the Worker, from the Python source
+cd deploy/cloudflare && npm ci && npm test && npm run build
+npx wrangler deploy                           # or upload dist-worker.js through the Cloudflare API
+URL=https://rag-eval-demo.paramicelia-rag.workers.dev
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" $URL/admin/schema
+for i in $(seq 0 68); do curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$URL/admin/ingest?part=$i"; done
+curl $URL/health
+```
+
+Design notes:
+
+- **Dense retrieval without a vector database.** `emb-int8.bin` is row-major int8, 6,807 x 384, quantized
+  with one global scale (127 / max |x|, stored in `ids.json`). The Worker fetches it once per isolate, keeps
+  an `Int8Array` view and scores `dot(query, row) / scale`.
+- **Faithful port.** `deploy/cloudflare/src/constants.ts` is generated from `src/pipeline.py` and
+  `src/config.py`; a Python test fails when it is stale. Layer order, decisions, reasons and JSON keys are
+  covered by Worker unit tests.
+- **Rate limits in D1.** Per IP per hour (default 20) and a global cap of 300 questions per day, counted
+  with an atomic upsert. IPs are stored only as a truncated SHA-256. If the counter is unavailable the
+  Worker fails closed (503) instead of calling the LLM unmetered.
+- **Retrieval gate.** `GATE_MIN_RERANK` defaults to 0.2 for `@cf/baai/bge-reranker-base`. This value is
+  **not tuned**: the evaluated 0.52 belongs to a different reranker. 0.2 is deliberately low, so the gate
+  only stops clearly unrelated retrievals and the generator's abstention plus the grounding judge do the
+  rest.
+
+## Observability
+
+- **Python pipeline**: `src/tracing.py` creates one root span `rag.ask` and a child span per layer (`ood`,
+  `retrieval`, `generation`, `grounding`) with model, token counts, estimated cost, gate score, decision and
+  reason. It is a strict no-op unless an exporter is configured:
+  `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:6006` sends OTLP/HTTP to any collector, for example a local
+  Arize Phoenix; setting `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` adds Langfuse's
+  OTLP endpoint. Question and answer text are left out of spans unless `TRACE_CONTENT=1`.
+- **Worker**: one JSON log line per request (decision, reason, per-layer timings, tokens, estimated cost,
+  gate score, hashed IP; no question text unless `LOG_QUESTIONS=1`), visible in Cloudflare Workers Logs.
+  With the `LANGFUSE_*` secrets set it also posts a trace to Langfuse's ingestion API.
+- Every `/ask` response carries `timings_ms`, `usage` and `cost_estimate`, so the UI shows the same data.
+
+Tracing is covered by unit tests with an in-memory exporter. Neither exporter path has been run against a
+live Phoenix or Langfuse instance yet, so there is no trace screenshot in this repository.
+
+## CI
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml):
+
+- `python` job (3.12): `ruff`, `pytest` (fakes only), then the **retrieval smoke gate**: it indexes a
+  committed fixture (447 chunks from 50 pages, 20 fixed questions) with the real embedding model and fails
+  the build if hybrid recall@5 is below 0.90 (measured on the fixture: 1.00). No LLM and no secrets.
+- `worker` job (Node 24): Worker unit and handler tests, bundle build, and a check that the committed
+  `dist-worker.js` matches the source.
+
+The LLM-based eval is not part of CI; it is run manually with `make eval`.
+
+## Limitations
+
+- **Synthetic questions.** An LLM wrote each in-domain question while looking at its gold passage, so the
+  questions share vocabulary with the passage. Retrieval, BM25 in particular, looks better here than it
+  would on real user questions.
+- **LLM judge, not human labels.** Correctness and grounding are verdicts of `llama-3.3-70b`. The grounding
+  judge is the same call that gates the pipeline, so the grounding rate is not an independent measurement.
+- **No human review.** 30 questions were spot-checked by the AI coding agent, not by a person; 3 of the 30
+  had an issue (95% interval for the share of flawed items in the whole set: roughly 2% to 27%).
+- **The live stack is not the evaluated stack.** Live reranker: `@cf/baai/bge-reranker-base`; evaluated
+  reranker: `cross-encoder/ms-marco-MiniLM-L-6-v2`. Live BM25: SQLite FTS5 with a porter tokenizer;
+  evaluated BM25: `bm25s`. Live query embeddings come from Workers AI and were not compared with the local
+  model. A local config with `bge-reranker-base` has not been run, and the live eval has not been run.
+- **Untuned thresholds.** `MIN_CONFIDENCE` (0.5) and the out-of-domain prompt are defaults that were never
+  tuned. The live retrieval gate (0.2) is a guess. The tuned local gates sit exactly on the lowest dev
+  score, so a real question just below the line is refused.
+- **Known ingest bugs, not fixed.** The markdown cleanup removes square brackets inside inline code (it
+  damages some jsonpath examples), and raw HTML `<label>` tags survive on the metrics reference page.
+  Fixing them changes chunk ids and invalidates the eval set, so it needs a full regeneration.
+- **Small test split.** One question is about one percentage point; differences of a few points are noise.
+  The no-answer set (11 test questions) is small and easy.
+- **Flat-subscription LLM endpoint.** The evals and the demo call a flat-rate OpenAI-compatible endpoint.
+  Cost figures are estimates at Cloudflare Workers AI list prices (checked 2026-11-29), not money spent,
+  and latency was measured with 4 parallel questions against a shared endpoint; it is not a load test.
+- **Free-plan limits.** The scan benchmark is from a laptop, not from Cloudflare. The corpus files are
+  fetched from GitHub on a cold isolate, which makes the first request slower.
+
+## Repository layout
+
+```
+src/                 ingest, index, retriever, LLM client, pipeline, API, tracing
+evals/               question generation, retrieval and end-to-end evals, report, results, CI fixture
+deploy/cloudflare/   Worker source, tests, benchmark, bundled dist-worker.js
+deploy/data/         exported chunk parts and int8 vectors used by the Worker
+scripts/             corpus fetch, Worker export, generated constants, CI fixture
+tests/               unit tests (fake embedder, fake LLM, mock transports)
+```
+
+## License and attribution
+
+Code: MIT, see [LICENSE](LICENSE). Author: Danilo Polishchuk.
+
+The corpus, the files in `deploy/data/` and `evals/fixtures/` contain text from the Kubernetes documentation,
+(c) The Kubernetes Authors, licensed under CC BY 4.0. Source commit, changes and attribution:
+[DATA_LICENSE.md](DATA_LICENSE.md).

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -122,6 +123,9 @@ def main() -> None:
     ap.add_argument("--delay", type=float, default=1.0, help="pause between requests in seconds")
     ap.add_argument("--timeout", type=float, default=90.0)
     ap.add_argument("--no-judge", action="store_true", help="skip the LLM correctness judge")
+    ap.add_argument("--token-env", default="LIVE_EVAL_TOKEN",
+                    help="name of an env var holding the admin bearer token; when set, the run is exempt from the "
+                         "public rate limits of the Worker (the token is never printed or stored)")
     args = ap.parse_args()
 
     questions = load_questions(split=args.split)
@@ -131,8 +135,11 @@ def main() -> None:
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
     name = f"live__{args.split}"
+    token = os.environ.get(args.token_env, "").strip()
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
     # rows are written one by one: an interrupted, rate-limited run keeps what it already has
-    with (out_dir / f"{name}.jsonl").open("w", encoding="utf-8") as f, httpx.Client(timeout=args.timeout) as client:
+    http = httpx.Client(timeout=args.timeout, headers=headers)
+    with (out_dir / f"{name}.jsonl").open("w", encoding="utf-8") as f, http as client:
 
         def write_row(row: dict) -> None:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")

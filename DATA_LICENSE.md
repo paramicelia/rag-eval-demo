@@ -13,6 +13,10 @@ The retrieval corpus is the English Kubernetes documentation.
 
 - The raw markdown is **not** stored in this repository. `make data` (see `scripts/fetch_corpus.sh`)
   fetches it reproducibly at the pinned commit.
+- Derived files that contain documentation text **are** stored here, under the same CC BY 4.0 license:
+  `deploy/data/chunks-*.jsonl` (the cleaned chunks the live Worker ingests), `evals/fixtures/smoke/chunks.jsonl`
+  (a 50-page CI fixture) and the evidence quotes in `evals/data/`. `deploy/data/emb-int8.bin` holds
+  embeddings of those chunks, not text.
 - Changes made to the material: Hugo shortcodes, front matter, HTML comments and link targets are
   stripped; pages are split into heading-aware chunks (see `src/ingest.py`). Text is otherwise unmodified.
 - Excluded subtrees (auto-generated API / CLI reference dumps): `reference/kubernetes-api/`,
