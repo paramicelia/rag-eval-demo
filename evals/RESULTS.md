@@ -11,48 +11,47 @@ All numbers below are computed on the held-out **test** split and are produced b
 
 ## End-to-end pipeline (test split)
 
-| metric | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` |
-|---|---|---|
-| in-domain questions (n) | 97 | 97 |
-| no-answer questions (n) | 11 | 11 |
-| gold passage in the 5 passages given to the generator (stopped before retrieval = miss) | 90.7% (88/97) | 92.8% (90/97) |
-| answered (in-domain) | 87.6% (85/97) | 92.8% (90/97) |
-| false refusal rate (in-domain) | 12.4% (12/97) | 7.2% (7/97) |
-| correct, of answered | 95.3% | 96.7% |
-| correct or partially correct, of answered | 98.8% | 100.0% |
-| correct, of all in-domain | 83.5% (81/97) | 89.7% (87/97) |
-| grounding rate (judge says fully grounded) | 98.8% | 100.0% |
-| refusal accuracy, all no-answer | 100.0% (11/11) | 100.0% (11/11) |
-| refusal accuracy, out-of-domain | 100.0% | 100.0% |
-| refusal accuracy, unanswerable | 100.0% | 100.0% |
-| latency p50 / p95, all questions (s) | 6.5 / 16.9 | 5.7 / 9.6 |
-| latency p50 / p95, answered (s) | 7.0 / 20.2 | 6.0 / 9.9 |
-| mean prompt / completion tokens per question | 2382 / 344 | 2526 / 349 |
-| mean est. cost per question (USD, list price) | $0.000697 | $0.000737 |
-| LLM / judge / runner errors | 1 / 0 / 0 | 1 / 0 / 0 |
+| metric | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` | `hybrid_rerank__gpt-oss-120b` |
+|---|---|---|---|
+| in-domain questions (n) | 97 | 97 | 97 |
+| no-answer questions (n) | 11 | 11 | 11 |
+| gold passage in the 5 passages given to the generator (stopped before retrieval = miss) | 90.7% (88/97) | 92.8% (90/97) | 75.3% (73/97) |
+| answered (in-domain) | 88.7% (86/97) | 93.8% (91/97) | 60.8% (59/97) |
+| false refusal rate (in-domain, pipeline errors not counted) | 11.3% (11/97) | 6.2% (6/97) | 39.2% (38/97) |
+| pipeline error rate (in-domain) | 0.0% (0/97) | 0.0% (0/97) | 0.0% (0/97) |
+| correct, of answered | 95.3% | 96.7% | 93.2% |
+| correct or partially correct, of answered | 98.8% | 100.0% | 100.0% |
+| correct, of all in-domain | 84.5% (82/97) | 90.7% (88/97) | 56.7% (55/97) |
+| grounding rate (judge says fully grounded) | 98.9% | 100.0% | 98.3% |
+| refusal accuracy, all no-answer | 100.0% (11/11) | 100.0% (11/11) | 100.0% (11/11) |
+| refusal accuracy, out-of-domain | 100.0% | 100.0% | 100.0% |
+| refusal accuracy, unanswerable | 100.0% | 100.0% | 100.0% |
+| latency p50 / p95, all questions (s) | 6.5 / 16.9 | 5.6 / 9.6 | 5.8 / 10.5 |
+| latency p50 / p95, answered (s) | 7.0 / 20.2 | 5.8 / 9.8 | 6.8 / 12.6 |
+| mean prompt / completion tokens per question | 2394 / 345 | 2532 / 349 | 1853 / 106 |
+| mean est. cost per question (USD, list price) | $0.000700 | $0.000739 | $0.000704 |
+| LLM / judge / runner errors | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 Final decision and reason per question (count):
 
-| decision:reason | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` |
-|---|---|---|
-| answer:- | 85 | 90 |
-| not_in_docs:low_retrieval | 3 | 0 |
-| not_in_docs:model_abstained | 8 | 7 |
-| refuse:llm_error | 1 | 1 |
-| refuse:out_of_domain | 10 | 10 |
-| refuse:ungrounded | 1 | 0 |
+| decision:reason | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` | `hybrid_rerank__gpt-oss-120b` |
+|---|---|---|---|
+| answer:- | 86 | 91 | 59 |
+| not_in_docs:low_retrieval | 3 | 0 | 0 |
+| not_in_docs:model_abstained | 8 | 7 | 15 |
+| refuse:out_of_domain | 10 | 10 | 33 |
+| refuse:ungrounded | 1 | 0 | 1 |
 
 In-domain questions that were NOT answered, by the layer that stopped them (count):
 
-| stopped by | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` |
-|---|---|---|
-| llm_error | 1 | 1 |
-| low_retrieval | 2 | 0 |
-| model_abstained | 4 | 2 |
-| out_of_domain | 4 | 4 |
-| ungrounded | 1 | 0 |
+| stopped by | `dense__gpt-oss-20b` | `hybrid_rerank__gpt-oss-20b` | `hybrid_rerank__gpt-oss-120b` |
+|---|---|---|---|
+| low_retrieval | 2 | 0 | 0 |
+| model_abstained | 4 | 2 | 15 |
+| out_of_domain | 4 | 4 | 22 |
+| ungrounded | 1 | 0 | 1 |
 
-Configs defined but not run on this split: `hybrid__gpt-oss-20b`, `hybrid_rerank__gpt-oss-120b`.
+Configs defined but not run on this split: `hybrid__gpt-oss-20b`.
 
 ## Retrieval only (test split, chunk level, no LLM)
 
@@ -67,7 +66,7 @@ A question is a hit at k when one of its gold chunk ids is in the top k. Latency
 
 ## Retrieval gate thresholds (tuned on dev only)
 
-Rule: the largest threshold that still lets 100% of the in-domain dev questions through. Shares below are dev questions stopped by the retrieval gate alone.
+Rule: the largest threshold that still lets 100% of the in-domain dev questions through. Shares below are dev questions stopped by the retrieval gate alone. With 100% the in-domain share is 0 by construction and there is no safety margin: the threshold is the lowest in-domain dev score, so a test or real question just below it is stopped.
 
 | mode | setting | threshold | in-domain stopped | out-of-domain stopped | unanswerable stopped |
 |---|---|---|---|---|---|
@@ -86,5 +85,7 @@ Cost is **estimated at Cloudflare Workers AI list price (checked 2026-11-29)**, 
 - Correctness and grounding are LLM-judge verdicts, not human labels. The grounding judge is the same model call that gates the pipeline, so the grounding rate is not an independent measurement.
 - Reference answers were written by `openai/gpt-oss-120b`; a config that generates with the same model may be favoured by the correctness judge.
 - The test split is small; one question is about one percentage point for the in-domain rates and much more for the no-answer rates. Differences of a few points between configs are within noise.
+- The no-answer set is small and easy: the out-of-domain questions are obviously off-topic and the unanswerable ones ask about invented features. A perfect score on it says nothing about adversarial or near-domain questions.
+- A question that ends in a pipeline error (LLM call failed after retries) is counted as not answered, shown in its own error rate, and left out of the refusal metrics.
 - Latency = local retrieval time + provider round trips of the LLM calls of one question (successful attempt only; retries and backoff excluded), measured while 4 questions ran in parallel against a shared subscription endpoint. It is not a load test.
 - No question in the set was reviewed by a human. See `evals/REVIEW_NOTES.md` (if present) for the items the AI coding agent spot-checked line by line.

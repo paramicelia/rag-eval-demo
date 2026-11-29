@@ -176,6 +176,11 @@ def build(split: str = "test") -> str:
         "model may be favoured by the correctness judge.",
         "- The test split is small; one question is about one percentage point for the in-domain rates and "
         "much more for the no-answer rates. Differences of a few points between configs are within noise.",
+        "- The no-answer set is small and easy: the out-of-domain questions are obviously off-topic and the "
+        "unanswerable ones ask about invented features. A perfect score on it says nothing about adversarial "
+        "or near-domain questions.",
+        "- A question that ends in a pipeline error (LLM call failed after retries) is counted as not "
+        "answered, shown in its own error rate, and left out of the refusal metrics.",
         "- Latency = local retrieval time + provider round trips of the LLM calls of one question "
         "(successful attempt only; retries and backoff excluded), measured while 4 questions ran in "
         "parallel against a shared subscription endpoint. It is not a load test.",
