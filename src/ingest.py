@@ -26,8 +26,8 @@ HEADING_NAMES = {
 
 _FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.S)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
-_DROP_BLOCKS = re.compile(r"\{\{[<%]\s*(mermaid|comment)\b.*?[>%]\}\}.*?\{\{[<%]\s*/\1\s*[>%]\}\}", re.S)
-_SHORTCODE = re.compile(r"\{\{[<%]\s*(/?)([A-Za-z_][\w-]*)\s*(.*?)\s*[>%]\}\}", re.S)
+_DROP_BLOCKS = re.compile(r"\{\{[<%]\s*(mermaid|comment)\b.*?[>%]\}\}.*?\{\{[<%]\s*/\s*\1\s*[>%]\}\}", re.S)
+_SHORTCODE = re.compile(r"\{\{[<%]\s*(/?)\s*([A-Za-z_][\w-]*)\s*(.*?)\s*[>%]\}\}", re.S)
 _ATTR = re.compile(r'([\w-]+)\s*=\s*"([^"]*)"')
 _FIRST_QUOTED = re.compile(r'"([^"]*)"')
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")

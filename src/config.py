@@ -28,6 +28,8 @@ EXCLUDED_SUBTREES = (
     "reference/command-line-tools-reference/",
     "reference/kubectl/generated/",
     "reference/setup-tools/kubeadm/generated/",
+    "doc-contributor-tools/",
+    "test.md",  # formatting smoke-test page of the docs site, not documentation
 )
 
 RETRIEVAL_MODES = ("dense", "bm25", "hybrid", "hybrid_rerank")

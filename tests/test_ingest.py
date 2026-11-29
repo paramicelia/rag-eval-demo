@@ -40,6 +40,12 @@ def test_heading_shortcode_links_comments_and_html():
     assert "<pod-name>" in out  # placeholders in angle brackets are not HTML and must survive
 
 
+def test_closing_shortcode_with_slash_first_and_escaped_examples():
+    out = clean_markdown("{{< note >}}\nMind the gap.\n{{</ note >}}\n\nWrite `{{</* figure */>}}` in docs.")
+    assert "Mind the gap." in out and "{{</ note" not in out
+    assert "{{</* figure */>}}" in out  # escaped shortcode examples are real content
+
+
 def test_mermaid_blocks_are_dropped():
     out = clean_markdown("before\n\n{{< mermaid >}}\ngraph TD; A-->B;\n{{< /mermaid >}}\n\nafter")
     assert "graph TD" not in out and "before" in out and "after" in out

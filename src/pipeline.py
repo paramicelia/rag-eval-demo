@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .config import settings
@@ -93,8 +93,8 @@ class Pipeline:
             if span_cm is not None:
                 span_cm.__exit__(None, None, None)
 
-    def ask(self, question: str) -> dict:
-        cfg = self.config
+    def ask(self, question: str, retrieval_mode: str | None = None) -> dict:
+        cfg = replace(self.config, retrieval_mode=retrieval_mode) if retrieval_mode else self.config
         t_start = time.perf_counter()
         timings: dict[str, float] = {}
         usage: dict[str, dict] = {}

@@ -113,6 +113,10 @@ class Retriever:
             self._reranker = default_reranker()
         return self._reranker
 
+    def warmup(self, mode: str | None = None) -> None:
+        """Load the models needed by `mode` up front so the first real query is not slow."""
+        self.search("warm up", mode=mode or settings.retrieval_mode, k=1)
+
     def _dense(self, query: str, k: int) -> tuple[list[int], np.ndarray]:
         q = self.embedder([settings.query_prefix + query])[0]
         q = q / max(float(np.linalg.norm(q)), 1e-9)

@@ -17,7 +17,7 @@ The retrieval corpus is the English Kubernetes documentation.
   stripped; pages are split into heading-aware chunks (see `src/ingest.py`). Text is otherwise unmodified.
 - Excluded subtrees (auto-generated API / CLI reference dumps): `reference/kubernetes-api/`,
   `reference/config-api/`, `reference/command-line-tools-reference/`, `reference/kubectl/generated/`,
-  `reference/setup-tools/kubeadm/generated/`.
+  `reference/setup-tools/kubeadm/generated/`, plus the docs-site tooling pages `doc-contributor-tools/` and `test.md`.
 - Answers produced by the demo quote or paraphrase this documentation and link back to the
   corresponding page on kubernetes.io.
 

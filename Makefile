@@ -1,4 +1,4 @@
-.PHONY: setup data ingest index test lint ask
+.PHONY: setup data ingest index test lint ask serve evalset retrieval-eval
 
 PY := .venv/bin/python
 
@@ -19,8 +19,19 @@ test:
 	$(PY) -m pytest -q
 
 lint:
-	$(PY) -m ruff check src tests scripts
+	$(PY) -m ruff check src tests evals
 
 # usage: make ask Q="What is a Pod?"
 ask:
 	$(PY) -m src.cli "$(Q)"
+
+serve:
+	$(PY) -m uvicorn src.api:app --host 0.0.0.0 --port 7860
+
+# generate + filter the eval question set (needs LLM_API_KEY; LLM calls are cached on disk)
+evalset:
+	$(PY) -m evals.generate --n-candidates 340 --seed 13
+
+# retrieval-only metrics, no LLM needed
+retrieval-eval:
+	$(PY) -m evals.retrieval_eval --split test
