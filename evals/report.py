@@ -81,7 +81,8 @@ def build(split: str = "test") -> str:
         rows = [
             line("in-domain questions (n)", lambda x: str(x["n_in_domain"])),
             line("no-answer questions (n)", lambda x: str(x["n_no_answer_expected"])),
-            line("gold passage in top 5", lambda x: _frac(x["retrieval_recall@5"], x["n_in_domain"])),
+            line("gold passage in the 5 passages given to the generator (stopped before retrieval = miss)",
+                 lambda x: _frac(x["retrieval_recall@5"], x["n_in_domain"])),
             line("answered (in-domain)", lambda x: _frac(x["answer_rate_in_domain"], x["n_in_domain"])),
             line("false refusal rate (in-domain)", lambda x: _frac(x["false_refusal_rate"], x["n_in_domain"])),
             line("correct, of answered", lambda x: _pct(x["correct_of_answered"])),
@@ -109,6 +110,19 @@ def build(split: str = "test") -> str:
         reasons = sorted({k for x in m.values() for k in x["decision_reasons"]})
         parts.append(_table(["decision:reason"] + [f"`{n}`" for n in done],
                             [[k] + [str(m[n]["decision_reasons"].get(k, 0)) for n in done] for k in reasons]))
+        parts += ["", "In-domain questions that were NOT answered, by the layer that stopped them (count):", ""]
+        stopped: dict[str, dict[str, int]] = {}
+        for name in done:
+            counts: dict[str, int] = {}
+            with (RESULTS / f"{name}__{split}.jsonl").open(encoding="utf-8") as f:
+                for raw in f:
+                    r = json.loads(raw)
+                    if r["type"] == "in_domain" and r["decision"] != "answer":
+                        counts[r["reason"] or "-"] = counts.get(r["reason"] or "-", 0) + 1
+            stopped[name] = counts
+        keys = sorted({k for c in stopped.values() for k in c})
+        parts.append(_table(["stopped by"] + [f"`{n}`" for n in done],
+                            [[k] + [str(stopped[n].get(k, 0)) for n in done] for k in keys]))
     missing = [name for name, r in runs.items() if not r]
     if missing:
         parts += ["", "Configs defined but not run on this split: " + ", ".join(f"`{n}`" for n in missing) + "."]
