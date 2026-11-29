@@ -8,16 +8,17 @@ export const UI_HTML = `<!doctype html>
 <meta name="color-scheme" content="light dark">
 <title>rag-eval-demo - Kubernetes docs Q&amp;A</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1a1d21; --muted: #5d6673; --bg: #fafafa; --card: #fff; --line: #d7dce2; --accent: #2457c5; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e6e9ee; --muted: #9aa4b2; --bg: #14171b; --card: #1c2026; --line: #333a44; --accent: #8fb0ff; } }
+  :root { color-scheme: light dark; --fg: #1a1d21; --muted: #5d6673; --bg: #fafafa; --card: #fff; --line: #d7dce2; --field: #767676; --accent: #2457c5; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6e9ee; --muted: #9aa4b2; --bg: #14171b; --card: #1c2026; --line: #333a44; --field: #9aa4b2; --accent: #8fb0ff; } }
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
   main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
   h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
   p.lead, footer { color: var(--muted); font-size: .9rem; }
   label { display: block; font-weight: 600; margin: 1rem 0 .35rem; }
-  textarea { width: 100%; min-height: 4.5rem; padding: .6rem; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: .4rem; resize: vertical; }
-  button { margin-top: .6rem; padding: .55rem 1.1rem; font: inherit; font-weight: 600; color: #fff; background: #2457c5; border: 0; border-radius: .4rem; cursor: pointer; }
+  textarea { width: 100%; min-height: 4.5rem; padding: .6rem; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--field); border-radius: .4rem; resize: vertical; }
+  .hint { margin: .3rem 0 0; color: var(--muted); font-size: .85rem; }
+  button { min-height: 48px; margin-top: .6rem; padding: .55rem 1.1rem; font: inherit; font-weight: 600; color: #fff; background: #2457c5; border: 0; border-radius: .4rem; cursor: pointer; }
   button[disabled] { opacity: .6; cursor: progress; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   section { margin-top: 1.25rem; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: .5rem; }
@@ -39,14 +40,16 @@ export const UI_HTML = `<!doctype html>
   Public demo with a daily question cap. <a href="https://github.com/paramicelia/rag-eval-demo">Source and eval results</a>.</p>
   <form id="f">
     <label for="q">Your question</label>
-    <textarea id="q" name="question" required minlength="3" maxlength="500" placeholder="How does a liveness probe differ from a readiness probe?"></textarea>
-    <div class="examples" aria-label="Example questions">
+    <textarea id="q" name="question" required minlength="3" maxlength="500" aria-describedby="qhint" placeholder="How does a liveness probe differ from a readiness probe?"></textarea>
+    <p id="qhint" class="hint">3 to 500 characters, in English, about Kubernetes.</p>
+    <div class="examples" role="group" aria-label="Example questions">
       <button type="button">What is a Pod?</button>
       <button type="button">How does the Horizontal Pod Autoscaler compute the desired replica count?</button>
       <button type="button">How do I bake banana bread?</button>
     </div>
     <button id="go" type="submit">Ask</button>
   </form>
+  <noscript><p>This demo needs JavaScript: the form posts JSON to <code>/ask</code>.</p></noscript>
   <p id="status" role="status" aria-live="polite"></p>
   <section id="result" hidden aria-labelledby="rh">
     <h2 id="rh" style="margin-top:0">Result <span id="decision" class="badge"></span> <span id="reason"></span></h2>
