@@ -394,7 +394,7 @@ The span structure is also covered by unit tests with an in-memory exporter.
 
 ## CI and the release gate
 
-[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request:
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:
 
 - `python` job (3.12): `ruff`, `pytest` (fakes only), then the **retrieval smoke gate**: it indexes a
   committed fixture (447 chunks from 50 pages, 20 fixed questions) with the real embedding model and fails
