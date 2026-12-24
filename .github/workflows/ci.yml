@@ -12,13 +12,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - name: Install dependencies (CPU-only torch first to keep the install small)
+      # uv downloads and unpacks in parallel; a cold uv install is faster than a warm
+      # pip cache, and GitHub evicts that cache after 7 idle days anyway.
+      - name: Install dependencies (CPU-only torch to keep the install small)
         run: |
-          python -m pip install --upgrade pip
-          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements-dev.txt
+          python -m pip install uv==0.13.1
+          uv pip install --system --torch-backend cpu -r requirements-dev.txt
       - name: Lint
         run: ruff check src tests evals scripts
       - name: "Unit tests (fakes only, no network, no model download)"
