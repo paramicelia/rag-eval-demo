@@ -233,10 +233,12 @@ test("a vector download that never finishes times out with 503; the next request
   };
   const logs = captureLogs();
   try {
-    const pending = send();
+    let settled = false;
+    const pending = send().finally(() => { settled = true; });
     // Wait until the load has really stalled: a fixed number of ticks can end before the
     // timeout timer exists on a slow machine, and the mocked clock would then never fire it.
-    while (binFetches === 0) await new Promise((resolve) => setImmediate(resolve));
+    // `settled` ends the wait if the request fails before the download starts.
+    while (binFetches === 0 && !settled) await new Promise((resolve) => setImmediate(resolve));
     t.mock.timers.tick(10_000);
     const res = await pending;
     assert.equal(res.status, 503);
